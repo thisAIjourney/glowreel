@@ -249,7 +249,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
 .bkfile input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 
 /* neon brush pack */
-#brushList{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+#brushList{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;max-height:min(46vh,330px);overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-right:2px}
 .brushopt{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 8px 8px;border-radius:14px;background:rgba(255,255,255,.05);border:1.5px solid transparent;text-align:left;color:var(--ink)}
 .brushopt canvas{width:100%;height:40px;border-radius:9px;background:rgba(0,0,0,.35);margin-bottom:4px}
 .brushopt b{font-size:13px}.brushopt small{font-size:11px;color:var(--mute)}
@@ -365,7 +365,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
   <div id="brushPop" class="pop" role="dialog" aria-label="Neon brushes" style="width:340px">
     <h4>Neon brushes</h4>
     <div id="brushList"></div>
-    <p class="note">Uses your current color. Rainbow ink and symmetry work with every brush.</p>
+    <p class="note">Scroll for more. Uses your current color. Rainbow ink and symmetry work with every brush.</p>
     <button class="pill main" id="brushDone" style="width:100%;margin-top:6px">Done</button>
   </div>
 
@@ -494,7 +494,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Select</b>: tap any shape, caption or closed outline you drew to move it, resize it (corner dots), rotate it (top dot), recolor it or delete it. Delete or Backspace also removes it.</p>
         <p><b>Layers</b> (Back, Middle, Front): hide, reorder or clear each one. Bloom reveals them in order.</p>
         <p><b>Shape</b>: drag to draw one, then drag its body to move, corner dots to resize, top dot to rotate. Tap any shape to select it again, and tap the trash to delete it. Use the Line and Fill swatches to color it.</p>
-        <p><b>Brushes</b> opens four more neon brushes: Spark, Spray, Beads and Electric.</p>
+        <p><b>Brushes</b> opens 14 neon brushes, including Spark, Spray, Beads, Electric, Comet, Snowfall, Stars, Hearts, Fireflies, Ribbon, Dashed, Flicker, Bubbles and Fireworks.</p>
         <p><b>Palettes</b> include a Christmas set (red, green, gold, white, ice blue, pink) and a USA set (red, white and blue shades).</p>
         <p><b>Fill</b> paints inside a closed outline you drew, using your current color. The background only changes in BG.</p></div>
       <div><h3 style="margin-top:0">Share</h3>
@@ -504,7 +504,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Export</b> makes a PNG. Turn on Transparent export in BG for sticker-style PNGs.</p>
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
-        <p class="note" id="verNote">GlowReel build 2026-12-19 23:41 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-19 23:48 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -641,7 +641,9 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   const segColor = (op, p) => op.rainbow ? hsl2hex(Math.round(((op.h0 + p[3] * 0.45) % 360) / 4) * 4, 100, 62) : op.color;
 
   /* ---------- stroke ops ---------- */
-  R.opCost = (op) => op.t === 's' ? R.unitCount(op) * (op.sym || 1) * (op.mirror ? 2 : 1) * (op.tool === 'glow' || op.tool === 'spark' || op.tool === 'spray' ? 3 : op.tool === 'dual' || op.tool === 'beads' || op.tool === 'electric' ? 2 : 1) : op.t === 'f' ? 6000 : op.t === 'tx' ? 300 + 40 * (op.text || '').length : 400;
+  const COST = { glow: 3, spark: 3, spray: 3, comet: 3, snow: 3, fireworks: 3, flicker: 3, dual: 2, beads: 2, electric: 2, stars: 2, hearts: 2, ribbon: 2, bubbles: 2, dashed: 2, fireflies: 2 };
+  const BRIGHT = new Set(['spark', 'beads', 'comet', 'snow', 'stars', 'hearts', 'fireflies', 'ribbon', 'dashed', 'flicker', 'bubbles', 'fireworks']);
+  R.opCost = (op) => op.t === 's' ? R.unitCount(op) * (op.sym || 1) * (op.mirror ? 2 : 1) * (COST[op.tool] || 1) : op.t === 'f' ? 6000 : op.t === 'tx' ? 300 + 40 * (op.text || '').length : 400;
   R.unitCount = (op) => op.t === 's' ? Math.max(1, op.pts.length - 1) : op.t === 'tx' ? Math.max(1, (op.text || '').length) : 1;
 
   function copiesFor(op) {
@@ -673,7 +675,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     const col = segColor(op, b);
     const bx = a === b ? b[0] + 0.01 : b[0];
     const copies = copiesFor(op);
-    const hl = op.tool === 'dual' ? mix(col, '#ffffff', .6) : (op.tool === 'glow' || op.tool === 'electric') ? mix(col, '#ffffff', .85) : (op.tool === 'spark' || op.tool === 'beads') ? mix(col, '#ffffff', .7) : col;
+    const hl = op.tool === 'dual' ? mix(col, '#ffffff', .6) : (op.tool === 'glow' || op.tool === 'electric') ? mix(col, '#ffffff', .85) : BRIGHT.has(op.tool) ? mix(col, '#ffffff', .7) : col;
     for (const [ang, mir] of copies) {
       const tf = ang !== 0 || mir;
       if (tf) { ctx.save(); ctx.rotate(ang); if (mir) ctx.scale(1, -1); }
@@ -686,6 +688,12 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
         for (let q = j + 1; q <= u + 1 && q < P.length; q++) ctx.lineTo(P[q][0], P[q][1]);
         if (P.length === 1) ctx.lineTo(bx, b[1]);
         ctx.stroke();
+      };
+      const along = (step, fn) => {   // call fn(x, y, index) at every `step` of travelled distance along the stroke
+        if (P.length === 1) { fn(b[0], b[1], 0); return; }
+        if (first) fn(a[0], a[1], 0);
+        const k0 = Math.floor(a[3] / step) + 1, k1 = Math.floor(b[3] / step), span = b[3] - a[3];
+        if (span > 0) for (let k = k0; k <= k1; k++) { const t = (k * step - a[3]) / span; fn(a[0] + (bx - a[0]) * t, a[1] + (b[1] - a[1]) * t, k); }
       };
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       if (op.tool === 'eraser') {
@@ -739,6 +747,117 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
           const mx = m[0] + Math.cos(ang) * fl * .5 + nx * (rs(op, u, 13) - .5) * amp * 2, my = m[1] + Math.sin(ang) * fl * .5 + ny * (rs(op, u, 13) - .5) * amp * 2;
           ctx.globalAlpha = .85; ctx.strokeStyle = col; ctx.lineWidth = Math.max(.5, w * .4); ctx.beginPath(); ctx.moveTo(m[0], m[1]); ctx.lineTo(mx, my); ctx.lineTo(m[0] + Math.cos(ang) * fl, m[1] + Math.sin(ang) * fl); ctx.stroke(); ctx.globalAlpha = 1;
         }
+      } else if (op.tool === 'comet') {
+        const grow = 70 + op.size * 9, sm = (v) => { const e = Math.min(1, v / grow); return e * e * (3 - 2 * e); };
+        const wt = .12 + .88 * sm((a[3] + b[3]) / 2), rad = (w * 3.6 + 6) * wt, st = Math.max(2, rad * .3), al = Math.min(.4, .045 * st / d0) * (.3 + .7 * wt);
+        if (first) stamp(ctx, a[0], a[1], rad, col, al);
+        if (P.length === 1 || Math.floor(b[3] / st) > Math.floor(a[3] / st)) stamp(ctx, b[0], b[1], rad, col, al);
+        line(w * wt * 1.05, col); hiline(w * .24 * wt + .6, hl, w * .5);
+        if (rs(op, u, 0) < .22 * (.3 + wt)) {
+          const dx = bx - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, off = (rs(op, u, 1) - .5) * (w * 3 + 6) * (.4 + wt);
+          dot(ctx, a[0] + dx * rs(op, u, 2) - dy / len * off, a[1] + dy * rs(op, u, 2) + dx / len * off, .7 + rs(op, u, 3) * (w * .14 + .8), hl, .8);
+        }
+      } else if (op.tool === 'snow') {
+        const fl = mix(col, '#ffffff', .82), dx = bx - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+        ctx.globalAlpha = .3; line(w * .16 + .6, col); ctx.globalAlpha = 1;
+        const cnt = Math.min(6, Math.floor(len / (w * 1.2 + 5)) + (rs(op, u, 0) < .35 ? 1 : 0));
+        for (let i = 0; i < cnt; i++) {
+          const t = rs(op, u, 1 + i * 5), ang = rs(op, u, 2 + i * 5) * TAU, rr = (w * 1.8 + 6) * Math.sqrt(rs(op, u, 3 + i * 5)), sz = rs(op, u, 4 + i * 5);
+          const px = a[0] + dx * t + Math.cos(ang) * rr * .8, py = a[1] + dy * t + Math.sin(ang) * rr + rr * .35, r = .9 + sz * sz * (w * .45 + 2.6);
+          stamp(ctx, px, py, r * 3, col, .35);
+          if (r > 2.8) {
+            const arm = r * 1.5; ctx.strokeStyle = fl; ctx.lineWidth = Math.max(.7, r * .2); ctx.beginPath();
+            for (let q = 0; q < 3; q++) { const aq = q * Math.PI / 3 + sz * 2; ctx.moveTo(px - Math.cos(aq) * arm, py - Math.sin(aq) * arm); ctx.lineTo(px + Math.cos(aq) * arm, py + Math.sin(aq) * arm); }
+            ctx.stroke(); dot(ctx, px, py, r * .35, '#ffffff', 1);
+          } else dot(ctx, px, py, r, fl, .95);
+        }
+      } else if (op.tool === 'stars' || op.tool === 'hearts') {
+        const step = Math.max(12, w * 3.2 + 10), isStar = op.tool === 'stars';
+        const at = (x, y, kk) => {
+          if (isStar) {
+            const r = w * (.55 + rs(op, kk, 60) * .9) + 3.5, rot = rs(op, kk, 61) * TAU / 5;
+            stamp(ctx, x, y, r * 3, col, .5); ctx.fillStyle = col; ctx.beginPath();
+            for (let i = 0; i < 10; i++) { const an = -Math.PI / 2 + rot + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; i ? ctx.lineTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr) : ctx.moveTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); }
+            ctx.closePath(); ctx.fill(); dot(ctx, x, y, r * .3, hl, .95);
+          } else {
+            const r = w * (.5 + rs(op, kk, 70) * .8) + 4, tilt = (rs(op, kk, 71) - .5) * .8;
+            stamp(ctx, x, y, r * 3, col, .45); ctx.save(); ctx.translate(x, y); ctx.rotate(tilt); ctx.fillStyle = col; ctx.fill(R.shapePath('heart', r));
+            dot(ctx, -r * .38, -r * .3, r * .17, hl, .9); ctx.restore();
+          }
+        };
+        along(step, at);
+      } else if (op.tool === 'fireflies') {
+        ctx.globalAlpha = .22; line(w * .14 + .6, col); ctx.globalAlpha = 1;
+        const dx = bx - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+        const cnt = (rs(op, u, 0) < .3 ? 1 : 0) + (len > 12 && rs(op, u, 20) < .2 ? 1 : 0);
+        for (let i = 0; i < cnt; i++) {
+          const t = rs(op, u, 1 + i * 5), side = rs(op, u, 2 + i * 5) < .5 ? -1 : 1, off = side * (w * 2 + 8 + rs(op, u, 3 + i * 5) * (w * 5 + 26));
+          const px = a[0] + dx * t + nx * off, py = a[1] + dy * t + ny * off, rr = .9 + rs(op, u, 4 + i * 5) * (w * .2 + 1.4);
+          stamp(ctx, px, py, rr * 9, col, .65); dot(ctx, px, py, rr, '#ffffff', .95); dot(ctx, px, py, rr * .5, hl, 1);
+          dot(ctx, px - nx * off * .22, py - ny * off * .22, rr * .55, col, .35);
+        }
+      } else if (op.tool === 'ribbon') {
+        const wa = w * 1.9 * (.4 + .6 * (.5 + .5 * Math.sin((a[3] + b[3]) / 2 / (26 + w * 2.2))));
+        const rad = wa * 1.8 + 4, st = Math.max(2, rad * .35), al = Math.min(.25, .03 * st / d0);
+        if (first) stamp(ctx, a[0], a[1], rad, col, al);
+        if (P.length === 1 || Math.floor(b[3] / st) > Math.floor(a[3] / st)) stamp(ctx, b[0], b[1], rad, col, al);
+        line(wa, col); hiline(wa * .55, mix(col, '#ffffff', .35), wa * .8); hiline(wa * .16, hl, wa * .6);
+      } else if (op.tool === 'dashed') {
+        const per = Math.max(14, w * 5 + 14), dl = per * .6, rad = w * 2.8 + 5;
+        const piece = (x0, y0, x1, y1, frac) => {
+          ctx.strokeStyle = col; ctx.lineWidth = Math.max(.8, w * .7); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+          ctx.strokeStyle = hl; ctx.lineWidth = Math.max(.5, w * .24); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+          stamp(ctx, (x0 + x1) / 2, (y0 + y1) / 2, rad, col, .3 * Math.max(.15, frac));
+        };
+        const span = b[3] - a[3];
+        if (P.length === 1) piece(b[0] - .01, b[1], b[0] + .01, b[1], 1);
+        else if (span > 0) for (let k = Math.floor(a[3] / per); k * per < b[3]; k++) {
+          const s2 = Math.max(k * per, a[3]), e2 = Math.min(k * per + dl, b[3]);
+          if (e2 > s2) { const t0 = (s2 - a[3]) / span, t1 = (e2 - a[3]) / span; piece(a[0] + (bx - a[0]) * t0, a[1] + (b[1] - a[1]) * t0, a[0] + (bx - a[0]) * t1, a[1] + (b[1] - a[1]) * t1, (e2 - s2) / dl); }
+        }
+      } else if (op.tool === 'flicker') {
+        const amp = w * .07 + .3, jp = (k) => [P[Math.min(k, P.length - 1)][0] + (rs(op, k, 100) - .5) * 2 * amp, P[Math.min(k, P.length - 1)][1] + (rs(op, k, 101) - .5) * 2 * amp];
+        const ja = jp(P.length === 1 ? 0 : u), jb = jp(P.length === 1 ? 0 : u + 1), chunk = Math.floor(b[3] / (w * 6 + 30)), v = rs(op, chunk, 80), mode = v < .1 ? 0 : v < .26 ? 1 : 2;
+        const seg = (x0, y0, x1, y1, wd, c) => { ctx.strokeStyle = c; ctx.lineWidth = Math.max(.5, wd); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
+        if (mode === 2) {
+          const rad = w * 3 + 5, st = rad * .3, al = Math.min(.36, .04 * st / d0);
+          if (first) stamp(ctx, a[0], a[1], rad, col, al);
+          if (P.length === 1 || Math.floor(b[3] / st) > Math.floor(a[3] / st)) stamp(ctx, b[0], b[1], rad, col, al);
+          seg(ja[0], ja[1], jb[0], jb[1], w * .9, col);
+        } else if (mode === 1) {
+          const rad = w * 2 + 4, st = rad * .3, al = Math.min(.16, .02 * st / d0);
+          if (P.length === 1 || Math.floor(b[3] / st) > Math.floor(a[3] / st)) stamp(ctx, b[0], b[1], rad, col, al);
+          seg(ja[0], ja[1], jb[0], jb[1], w * .62, col);
+        } else seg(ja[0], ja[1], jb[0], jb[1], w * .34, col);
+        if (mode > 0) {
+          let j0 = P.length === 1 ? 0 : u, cl = 0; while (j0 > 0 && cl < w * 1.2 + 3 && u - j0 < 12) { cl += Math.hypot(P[j0][0] - P[j0 - 1][0], P[j0][1] - P[j0 - 1][1]); j0--; }
+          const cw = w * (mode === 2 ? .36 : .22);
+          ctx.strokeStyle = hl; ctx.lineWidth = Math.max(.5, cw); ctx.beginPath(); const q0 = jp(j0); ctx.moveTo(q0[0], q0[1]);
+          for (let q = j0 + 1; q <= (P.length === 1 ? 0 : u + 1); q++) { const qq = jp(q); ctx.lineTo(qq[0], qq[1]); }
+          if (P.length === 1) ctx.lineTo(q0[0] + .01, q0[1]); ctx.stroke();
+        }
+      } else if (op.tool === 'bubbles') {
+        const step = Math.max(14, w * 2.6 + 10), dx = bx - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+        along(step, (x, y, kk) => {
+          const r = w * (.7 + rs(op, kk, 90) * 1.5) + 4, off = (rs(op, kk, 91) - .5) * w * 2.4; x += nx * off; y += ny * off;
+          stamp(ctx, x, y, r * 1.9, col, .3); dot(ctx, x, y, r, col, .1);
+          ctx.globalAlpha = .9; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, r * .12); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+          ctx.strokeStyle = hl; ctx.lineWidth = Math.max(.8, r * .1); ctx.beginPath(); ctx.arc(x, y, r * .7, 3.6, 4.5); ctx.stroke(); ctx.globalAlpha = 1;
+        });
+      } else if (op.tool === 'fireworks') {
+        const step = 110 + w * 7;
+        ctx.globalAlpha = .5; line(w * .25 + .6, col); ctx.globalAlpha = 1;
+        along(step, (x, y, kk) => {
+          const n = 12 + Math.floor(rs(op, kk, 110) * 8), R0 = 26 + w * 2.4 + rs(op, kk, 111) * 20, off = rs(op, kk, 112) * TAU, lw = Math.max(1, w * .22);
+          stamp(ctx, x, y, R0 * 1.3, col, .5);
+          for (let i = 0; i < n; i++) {
+            const an = off + i * TAU / n + (rs(op, kk, 120 + i) - .5) * .12, r1 = R0 * (.78 + rs(op, kk, 140 + i) * .3), c = i % 2 ? hl : col, cs = Math.cos(an), sn = Math.sin(an);
+            ctx.globalAlpha = .9; ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x + cs * R0 * .25, y + sn * R0 * .25); ctx.lineTo(x + cs * r1, y + sn * r1); ctx.stroke(); ctx.globalAlpha = 1;
+            dot(ctx, x + cs * r1, y + sn * r1, lw * 1.1, c, 1);
+            if (rs(op, kk, 160 + i) < .35) dot(ctx, x + cs * r1 * 1.22, y + sn * r1 * 1.22, lw * .6, hl, .7);
+          }
+          dot(ctx, x, y, lw * 1.5, '#ffffff', .95);
+        });
       } else { // glow
         const rad = w * 3.4 + 5, st = rad * .3, al = Math.min(.4, .045 * st / d0);
         if (first) stamp(ctx, a[0], a[1], rad, col, al);
@@ -1599,7 +1718,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   const BC = GR.beatColor = { on: false };
   GR.beat.onBeat = function () {
     if (!BC.on || !GR.ui) return;
-    if (!['pencil', 'dual', 'glow', 'spark', 'spray', 'beads', 'electric'].includes(st.tool) || (GR.live && GR.live.shape)) return;
+    if (!(['pencil', 'dual', 'glow'].includes(st.tool) || GR.ui.BRUSHES.some(b => b[0] === st.tool)) || (GR.live && GR.live.shape)) return;
     let [h, s, l] = GR.rgb2hsl(...GR.hex2rgb(st.color));
     if (s < 40) s = 100; l = clamp(l, 52, 66);
     GR.ui.setColor(GR.hsl2hex(h + 47, Math.max(s, 90), l), true);
@@ -2039,6 +2158,16 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     mirror: '<path d="M12 3v18" stroke-dasharray="2 3"/><path d="M9 7 4 12l5 5V7z"/><path d="m15 7 5 5-5 5V7z"/>',
     pencil: '<path d="m4 20 1-5L16 4l4 4L9 19l-5 1z"/><path d="m14 6 4 4"/>',
     dual: '<path d="M5 19 17 7"/><path d="M8 21 20 9"/><path d="M3 17 15 5" opacity=".5"/>',
+    comet: '<circle cx="17" cy="7" r="2.6"/><path d="M14.8 9.2 4 20"/><path d="M12 6 3 8M18 12l-3 8"/>',
+    snow: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/>',
+    stars: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    hearts: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.4A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+    fireflies: '<circle cx="9" cy="9" r="2"/><circle cx="16" cy="14" r="1.4"/><circle cx="7" cy="17" r="1"/><path d="M9 3v1.5M3 9h1.5M14.5 8l1-1"/>',
+    ribbon: '<path d="M3 16c4-9 7 4 11-4s5-5 7-6"/><path d="M3 19c4-7 7 5 11-3s5-4 7-5"/>',
+    dashed: '<path d="M4 20l3-3M10 14l4-4M17 7l3-3"/>',
+    flicker: '<rect x="9" y="3" width="6" height="18" rx="3"/><path d="M5 8 3 7M5 12H3M5 16l-2 1M19 8l2-1M19 12h2M19 16l2 1"/>',
+    bubbles: '<circle cx="9" cy="14" r="5"/><circle cx="17" cy="7" r="3"/><path d="M7 12a3 3 0 0 1 2-1.5"/>',
+    fireworks: '<path d="M12 4v4M12 16v4M4 12h4M16 12h4M6.3 6.3l2.8 2.8M14.9 14.9l2.8 2.8M17.7 6.3l-2.8 2.8M9.1 14.9l-2.8 2.8"/>',
     spark: '<path d="M5 19 15 9"/><path d="M18 3v5M15.5 5.5h5"/><path d="M8 4v3M6.5 5.5h3"/><path d="M19 14v3M17.5 15.5h3"/>',
     spray: '<circle cx="6" cy="15" r="1.1"/><circle cx="10" cy="10" r="1.1"/><circle cx="14" cy="15" r="1.1"/><circle cx="18" cy="9" r="1.1"/><circle cx="9" cy="18" r="1.1"/><circle cx="15" cy="5" r="1.1"/><circle cx="18" cy="18" r="1.1"/><circle cx="5" cy="7" r="1.1"/>',
     beads: '<circle cx="5" cy="17" r="2"/><circle cx="10" cy="11" r="2"/><circle cx="16" cy="13" r="2"/><circle cx="20" cy="6" r="2"/>',
@@ -2068,7 +2197,8 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   document.querySelectorAll('[data-ico]').forEach(el => { el.innerHTML = svg(ICONS[el.dataset.ico] || ''); if (el.tagName === 'SPAN') el.style.display = 'contents'; });
 
   /* ---------- tools ---------- */
-  ui.BRUSHES = [['spark', 'Spark', 'Sparkle trail'], ['spray', 'Spray', 'Soft airbrush'], ['beads', 'Beads', 'Glowing dots'], ['electric', 'Electric', 'Lightning line']];
+  ui.BRUSHES = [['spark', 'Spark', 'Sparkle trail'], ['spray', 'Spray', 'Soft airbrush'], ['beads', 'Beads', 'Glowing dots'], ['electric', 'Electric', 'Lightning line'],
+    ['comet', 'Comet', 'Tapering tail'], ['snow', 'Snowfall', 'Drifting flakes'], ['stars', 'Stars', 'Star trail'], ['hearts', 'Hearts', 'Heart trail'], ['fireflies', 'Fireflies', 'Drifting lights'], ['ribbon', 'Ribbon', 'Silky swell'], ['dashed', 'Dashed', 'Neon sign dashes'], ['flicker', 'Flicker', 'Buzzing tube'], ['bubbles', 'Bubbles', 'Glowing rings'], ['fireworks', 'Fireworks', 'Bursting sparks']];
   st.brush = st.brush || 'spark';
   ui.syncBrushBtn = function () { const b = ui.BRUSHES.find(x => x[0] === st.brush) || ui.BRUSHES[0]; const bt = $('btnBrush'); if (!bt) return; bt.querySelector('.bico').innerHTML = svg(ICONS[b[0]]); $('brushLbl').textContent = b[1]; };
   ui.setTool = function (t) {
