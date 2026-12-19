@@ -339,7 +339,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
     <div class="grp">
       <button class="colorbtn" id="btnWheel" aria-label="Choose color" title="Choose color. Used by brushes, text, shapes and Fill."><i id="swFront"></i></button>
       <select id="paletteSelect" aria-label="Palette">
-        <option value="neon">Neon</option><option value="pastel">Pastel</option><option value="sunset">Sunset</option><option value="ocean">Ocean</option><option value="mono">Mono</option><option value="rainbow">Rainbow</option><option value="christmas">Christmas</option>
+        <option value="neon">Neon</option><option value="pastel">Pastel</option><option value="sunset">Sunset</option><option value="ocean">Ocean</option><option value="mono">Mono</option><option value="rainbow">Rainbow</option><option value="christmas">Christmas</option><option value="usa">USA</option>
       </select>
       <button class="btn wide" id="btnBloom" aria-label="Bloom rewind" title="Bloom rewind"><span data-ico="bloom"></span>Bloom <small id="bloomSpLbl">0.25x</small></button>
       <div id="palChips"></div>
@@ -495,7 +495,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Layers</b> (Back, Middle, Front): hide, reorder or clear each one. Bloom reveals them in order.</p>
         <p><b>Shape</b>: drag to draw one, then drag its body to move, corner dots to resize, top dot to rotate. Tap any shape to select it again, and tap the trash to delete it. Use the Line and Fill swatches to color it.</p>
         <p><b>Brushes</b> opens four more neon brushes: Spark, Spray, Beads and Electric.</p>
-        <p><b>Palettes</b> include a Christmas set: red, green, gold, white, ice blue and pink.</p>
+        <p><b>Palettes</b> include a Christmas set (red, green, gold, white, ice blue, pink) and a USA set (red, white and blue shades).</p>
         <p><b>Fill</b> paints inside a closed outline you drew, using your current color. The background only changes in BG.</p></div>
       <div><h3 style="margin-top:0">Share</h3>
         <p><b>Bloom</b> replays your art in order with a glowing leading edge. It starts at 0.25x. In Bloom, tap <b>Reel</b> to record it hands-free, with your song if you loaded one. In Audio, Reel tab, turn on <b>Repeat Bloom</b> and it replays again and again until your reel length (or the whole song) is filled.</p>
@@ -504,7 +504,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Export</b> makes a PNG. Turn on Transparent export in BG for sticker-style PNGs.</p>
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
-        <p class="note" id="verNote">GlowReel build 2026-12-19 23:37 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-19 23:41 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -541,6 +541,7 @@ GR.PALETTES = {
   ocean: ['#0aa5ff', '#00e0d0', '#4d7cff', '#a0f0ff', '#1b3b8f', '#7fffd4'],
   mono: ['#ffffff', '#d0d6e0', '#9aa4b5', '#6b7588', '#434b5c', '#1c2130'],
   rainbow: ['#ff3b3b', '#ff9f1a', '#ffe81a', '#3bff6b', '#2fb7ff', '#a24bff'],
+  usa: ['#ff2a3d', '#ffffff', '#2f7bff', '#0a3cff', '#ff7a8a', '#9fd0ff'],
   christmas: ['#ff2a3d', '#14e05a', '#ffd84d', '#ffffff', '#7fdcff', '#ff7ab8'],
 };
 GR.BG_PRESETS = [
