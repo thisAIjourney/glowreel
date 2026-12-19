@@ -232,6 +232,16 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 #lyText{width:100%;box-sizing:border-box;border-radius:12px;border:1.5px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font:600 14px/1.35 -apple-system,system-ui,sans-serif;padding:8px 10px;resize:none}
 #audioPop .chips{display:flex;flex-wrap:wrap;gap:6px}
 
+/* license gate */
+#licKey{width:100%;height:46px;border-radius:12px;border:1px solid var(--edge);background:rgba(0,0,0,.35);color:#fff;padding:0 12px;font:600 15px/1 ui-monospace,Menlo,monospace;letter-spacing:.02em}
+#licKey:focus{outline:none;border-color:var(--cy)}
+.pill.buy{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+.note.ok{color:#7dffb0;font-size:13px}.note.bad{color:#ff9d8a;font-size:13px}
+.unlockbtn{color:#ffd84d;border-color:rgba(255,216,77,.5)}
+body.pro #exDemo,body.pro #btnUnlock{display:none}
+.linkbtn{background:none;border:0;color:var(--cy);text-decoration:underline;font:inherit;padding:0;cursor:pointer}
+[hidden]{display:none!important}
+
 </style>
 </head>
 <body>
@@ -253,6 +263,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
     <button class="btn wide" id="btnRec" aria-label="Record video" title="Record video"><span class="dot"></span><span id="recLbl">Rec</span></button>
     <button class="btn" id="btnExport" aria-label="Export PNG" title="Export PNG" data-ico="export"></button>
     <button class="btn" id="btnGallery" aria-label="Gallery" title="Gallery" data-ico="gallery"></button>
+    <button class="btn wide unlockbtn" id="btnUnlock" aria-label="Unlock GlowReel" title="Unlock GlowReel with your license key">Unlock</button>
     <button class="btn" id="btnHelp" aria-label="Help" title="Help" data-ico="help"></button>
     <button class="btn" id="btnFocus" aria-label="Focus mode" title="Focus mode" data-ico="focus"></button>
   </div>
@@ -427,7 +438,22 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
       <button class="pill" id="exDownload">Download</button>
     </div>
     <p class="note" id="exNote" style="text-align:center"></p>
+    <p class="note demoNote" id="exDemo" style="text-align:center">Demo export: includes a small GlowReel mark. <button class="linkbtn" id="exUnlock">Unlock to remove it</button></p>
     <p class="note" id="exNote2" style="text-align:center;font-size:11px;opacity:.6"></p>
+  </div></div>
+
+  <div id="licModal" class="modal" role="dialog" aria-label="Unlock GlowReel"><div class="sheet" style="width:min(480px,100%)">
+    <header><h2>Unlock GlowReel</h2><button class="pill" id="licClose">Close</button></header>
+    <div id="licDemo">
+      <p class="note" style="font-size:13px;margin:0 0 10px">You can draw, use Bloom and record for free. Exports carry a small &ldquo;GlowReel demo&rdquo; mark. Enter the license key from your Gumroad receipt to remove it.</p>
+      <input id="licKey" type="text" inputmode="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Paste your license key" aria-label="License key">
+      <div class="acts"><button class="pill main" id="licGo">Unlock</button><a class="pill buy" id="licBuy" target="_blank" rel="noopener">Get a license</a></div>
+    </div>
+    <div id="licPro" hidden>
+      <p class="note" style="font-size:14px;margin:0;text-align:center">GlowReel is unlocked on this device. Exports have no demo mark.</p>
+      <div class="acts"><button class="pill warn" id="licRemove">Remove license from this device</button></div>
+    </div>
+    <p class="note" id="licMsg" style="text-align:center;min-height:16px"></p>
   </div></div>
 
   <div id="helpModal" class="modal" role="dialog" aria-label="Help"><div class="sheet">
@@ -1658,6 +1684,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     ctx.setTransform(d.ew / d.w, 0, 0, d.eh / d.h, d.ew / 2, d.eh / 2);
     R.drawScene(ctx, { w: d.w, h: d.h, overlay: false, transparent, fx: !!d.fx });
     if (!transparent && GR.fx) GR.fx.draw(ctx, d.w, d.h);
+    if (GR.lic) GR.lic.mark(ctx, d.w, d.h);
   }
 
   /* ---------- preview modal ---------- */
@@ -2213,6 +2240,132 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   $('lyOn').onclick = () => { L.on = !L.on; pressed($('lyOn'), L.on, 'Captions on', 'Captions off'); R.dirty(); };
   document.querySelectorAll('#audTabs button').forEach(b => b.addEventListener('click', () => { L.preview = b.dataset.t === 'lyrics'; R.dirty(); }));
   GR.on('layout', () => { if (!$('audioPop').classList.contains('on') && L.preview) { L.preview = false; R.dirty(); } });
+})();
+
+</script>
+<script>
+'use strict';
+/* License gate. GlowReel is free to draw with (demo). Exports carry a small "GlowReel demo" mark until a Gumroad license key is entered.
+   The key is checked with Gumroad's verify endpoint and the unlock is remembered on this device. Offline use keeps working once unlocked. */
+(function () {
+  const $ = GR.$;
+  const CFG = GR.CFG = {
+    productId: 'FKmnrtqXqovfstncYVqjWQ==',
+    buyUrl: 'https://4420240217208.gumroad.com/l/tywlaq',
+    verifyUrl: 'https://api.gumroad.com/v2/licenses/verify',
+    maxUses: 10,               // a key that has been activated more than this many times is refused
+    recheckDays: 7,            // quiet re-check (refunds / chargebacks) when online
+    storeKey: 'glowreel.license.v1',
+  };
+  const L = GR.lic = { unlocked: false, key: '', busy: false };
+
+  /* ---------- storage (localStorage, in-memory fallback) ---------- */
+  let mem = null;
+  const rd = () => { try { const s = localStorage.getItem(CFG.storeKey); if (s) return JSON.parse(s); } catch (e) { } return mem; };
+  const wr = (o) => { mem = o; try { if (o) localStorage.setItem(CFG.storeKey, JSON.stringify(o)); else localStorage.removeItem(CFG.storeKey); } catch (e) { } };
+
+  /* ---------- verify with Gumroad ---------- */
+  // returns { ok:true, uses } | { ok:false, why:'invalid'|'refunded'|'toomany'|'network'|'error', msg }
+  async function verify(key, count) {
+    let res, j;
+    try {
+      const body = new URLSearchParams();
+      body.set('product_id', CFG.productId); body.set('license_key', key); body.set('increment_uses_count', count ? 'true' : 'false');
+      res = await fetch(CFG.verifyUrl, { method: 'POST', body });
+    } catch (e) { return { ok: false, why: 'network', msg: 'Couldn\u2019t reach the license server. Check your connection and try again.' }; }
+    try { j = await res.json(); } catch (e) { j = null; }
+    if (!j) return { ok: false, why: res && res.status >= 500 ? 'network' : 'error', msg: 'The license server gave an unexpected answer. Try again in a moment.' };
+    if (!j.success) return { ok: false, why: 'invalid', msg: 'That key wasn\u2019t recognized. Copy it from your Gumroad receipt email and paste it here.' };
+    const p = j.purchase || {};
+    if (p.refunded || p.chargebacked || (p.disputed && !p.dispute_won)) return { ok: false, why: 'refunded', msg: 'This purchase was refunded or disputed, so the key is no longer active.' };
+    if (typeof j.uses === 'number' && j.uses > CFG.maxUses) return { ok: false, why: 'toomany', msg: 'This key has been used on too many devices. Contact the seller on Gumroad for help.' };
+    return { ok: true, uses: j.uses, email: p.email };
+  }
+  L.verify = verify;
+
+  /* ---------- state ---------- */
+  function setUnlocked(on) {
+    L.unlocked = !!on;
+    document.body.classList.toggle('pro', L.unlocked);
+    const b = $('btnUnlock'); if (b) { b.hidden = L.unlocked; }
+    GR.emit('license', L.unlocked);
+    refreshModal();
+  }
+  L.activate = async function (raw) {
+    const key = String(raw || '').trim();
+    if (!key) return { ok: false, why: 'invalid', msg: 'Paste your license key first.' };
+    if (L.busy) return { ok: false, why: 'busy', msg: 'One moment\u2026' };
+    L.busy = true;
+    try {
+      const r = await verify(key, true);
+      if (r.ok) { L.key = key; wr({ key, at: Date.now(), last: Date.now() }); setUnlocked(true); }
+      return r;
+    } finally { L.busy = false; }
+  };
+  L.lock = function () { L.key = ''; wr(null); setUnlocked(false); };
+
+  /* quiet re-check: only ever locks on a clear "no" from Gumroad, never on a network problem */
+  L.recheck = async function () {
+    const s = rd(); if (!s || !s.key) return;
+    if (Date.now() - (s.last || 0) < CFG.recheckDays * 864e5) return;
+    const r = await verify(s.key, false);
+    if (r.ok) { s.last = Date.now(); wr(s); }
+    else if (r.why === 'invalid' || r.why === 'refunded') { L.lock(); GR.toast('Your license is no longer active. GlowReel is back in demo mode.', 4500); }
+  };
+
+  /* ---------- the demo mark (drawn onto exports, world coords centered) ---------- */
+  L.mark = function (ctx, w, h) {
+    if (L.unlocked) return;
+    const fs = Math.max(11, Math.min(w, h) * 0.034), pad = fs * 0.9;
+    ctx.save();
+    ctx.font = '800 ' + fs + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+    const x = w / 2 - pad, y = h / 2 - pad;
+    ctx.shadowColor = 'rgba(0,0,0,.75)'; ctx.shadowBlur = fs * 0.35;
+    ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.fillText('GlowReel demo', x, y);
+    ctx.shadowBlur = 0; ctx.globalAlpha = .9; ctx.fillStyle = '#3df5ff';
+    ctx.fillRect(x - ctx.measureText('GlowReel demo').width, y + fs * 0.18, ctx.measureText('GlowReel').width, Math.max(2, fs * 0.09));
+    ctx.restore();
+  };
+
+  /* ---------- unlock sheet ---------- */
+  function refreshModal() {
+    const m = $('licModal'); if (!m) return;
+    m.classList.toggle('isPro', L.unlocked);
+    $('licDemo').hidden = L.unlocked; $('licPro').hidden = !L.unlocked;
+  }
+  function openModal() {
+    if (GR.ui && GR.ui.closePops) GR.ui.closePops();
+    $('licMsg').textContent = ''; $('licMsg').className = 'note'; refreshModal();
+    $('licModal').classList.add('on');
+    if (!L.unlocked) setTimeout(() => { try { $('licKey').focus(); } catch (e) { } }, 60);
+  }
+  const closeModal = () => $('licModal').classList.remove('on');
+  L.open = openModal;
+
+  function wire() {
+    $('btnUnlock').onclick = openModal;
+    $('licClose').onclick = closeModal;
+    $('licBuy').href = CFG.buyUrl;
+    $('licGo').onclick = async () => {
+      const msg = $('licMsg'), go = $('licGo');
+      go.disabled = true; go.textContent = 'Checking\u2026'; msg.className = 'note'; msg.textContent = '';
+      const r = await L.activate($('licKey').value);
+      go.disabled = false; go.textContent = 'Unlock';
+      if (r.ok) { $('licKey').value = ''; msg.className = 'note ok'; msg.textContent = 'Unlocked. Thank you!'; GR.toast('GlowReel unlocked. Exports have no demo mark.', 3500); GR.audio && GR.audio.chime && GR.audio.chime('shape'); setTimeout(closeModal, 900); }
+      else { msg.className = 'note bad'; msg.textContent = r.msg; }
+    };
+    $('licKey').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('licGo').click(); } });
+    $('licRemove').onclick = () => { if (confirm('Remove the license from this device? You can unlock again with your key.')) { L.lock(); closeModal(); GR.toast('License removed from this device'); } };
+    const ex = $('exUnlock'); if (ex) ex.onclick = () => { if (GR.exp && GR.exp.closePreview) GR.exp.closePreview(); openModal(); };
+  }
+
+  /* ---------- boot ---------- */
+  wire();
+  const saved = rd();
+  setUnlocked(!!(saved && saved.key));
+  if (saved && saved.key) L.key = saved.key;
+  setTimeout(() => { try { L.recheck(); } catch (e) { } }, 4000);
 })();
 
 </script>
