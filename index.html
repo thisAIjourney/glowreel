@@ -398,7 +398,10 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
       <canvas id="meter" width="260" height="30" style="width:100%;height:30px;border-radius:8px;background:rgba(255,255,255,.04)"></canvas>
       <div class="row" style="margin-top:10px"><button class="chip on" id="beatTog" aria-pressed="true">Beat glow on</button><button class="chip" id="beatColorTog" aria-pressed="false">Beat colors off</button><button class="chip" id="micTog" aria-pressed="false">Mic off</button></div>
       <label class="lbl">Glow strength<input type="range" id="beatInt" min="0" max="100" value="60" aria-label="Beat glow intensity"></label>
-      <h4 style="margin-top:10px">Tap along to mark beats</h4>
+      <h4 style="margin-top:10px">Find the beat</h4>
+      <div class="row"><button class="pill main" id="beatAuto" style="flex:1;height:46px">Find beats automatically</button></div>
+      <div class="row" style="margin-top:6px;justify-content:space-between"><span class="hexout" id="beatAutoState"></span><span><button class="chip" id="beatHalf">Half</button> <button class="chip" id="beatDouble">Double</button></span></div>
+      <h4 style="margin-top:10px">Or tap along to mark beats</h4>
       <div class="row"><button class="pill main" id="beatTap" style="flex:1;height:52px;font-size:17px">TAP BEAT</button><button class="chip" id="beatClear">Clear</button></div>
       <div class="row" style="margin-top:8px;justify-content:space-between"><span class="hexout" id="beatCount">No beats marked</span><button class="chip on" id="beatSnap" aria-pressed="true">Bloom snaps to beats</button></div>
     </section>
@@ -1228,7 +1231,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (A.music) { try { A.music.el.pause(); A.music.el.removeAttribute('src'); A.music.el.load(); A.music.src && A.music.src.disconnect(); A.music.gain && A.music.gain.disconnect(); URL.revokeObjectURL(A.music.url); } catch (e) {} A.music = null; }
     const el = new Audio(); el.loop = true; el.preload = 'metadata'; el.setAttribute('playsinline', '');
     const url = URL.createObjectURL(file); el.src = url;
-    A.music = { el, src: null, gain: null, url, name: file.name, routed: false };
+    A.music = { el, src: null, gain: null, url, name: file.name, routed: false, file };
     el.addEventListener('loadedmetadata', () => GR.emit('music')); el.addEventListener('ended', () => GR.emit('music'));
     el.addEventListener('error', () => { GR.toast('Couldn\u2019t read that audio file. Try an MP3 or M4A.', 3500); GR.emit('music'); });
     GR.emit('music');
@@ -1514,6 +1517,144 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     }
     GR.emit('mic'); R.dirty(); return M.on;
   };
+})();
+
+</script>
+<script>
+'use strict';
+/* Automatic beat detection.
+   The song is decoded once at 22 kHz mono, turned into an onset curve (spectral flux), the tempo is found by autocorrelation,
+   and beats are placed with Ellis-style dynamic programming so they follow the tempo but land on real hits.
+   Result goes into audio.music.beats, which Bloom already snaps to. Everything runs on the device. */
+(function () {
+  const A = GR.audio, $ = GR.$;
+  const SR = 22050, N = 1024, HOP = 256, FR = SR / HOP;      // frame rate 86 Hz
+  const MAX_SEC = 480, MAX_BYTES = 60 * 1048576, LAG = -0.019;     // LAG: seconds added to every beat (measured on synthetic songs with known beat times)
+  const D = GR.detect = { busy: false, bpm: 0, state: '', token: 0, LAG };
+  const tick = () => new Promise(r => setTimeout(r, 0));
+
+  /* ---------- decode to mono 22 kHz ---------- */
+  async function decode(file) {
+    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Ctx) throw new Error('no-offline-audio');
+    const buf = await file.arrayBuffer();
+    const oc = new Ctx(1, SR, SR);
+    const ab = await new Promise((res, rej) => { const p = oc.decodeAudioData(buf, res, rej); if (p && p.catch) p.catch(rej); });
+    const n = Math.min(ab.length, SR * MAX_SEC), ch = ab.numberOfChannels, out = new Float32Array(n);
+    for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) out[i] += d[i] / ch; }
+    return { x: out, sr: ab.sampleRate };
+  }
+
+  /* ---------- FFT (radix 2) ---------- */
+  function makeFFT(n) {
+    const cos = new Float32Array(n / 2), sin = new Float32Array(n / 2), rev = new Uint16Array(n), bits = Math.round(Math.log2(n));
+    for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = Math.sin(2 * Math.PI * i / n); }
+    for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b); rev[i] = r; }
+    return function (re, im) {
+      for (let i = 0; i < n; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+      for (let size = 2; size <= n; size *= 2) {
+        const half = size / 2, step = n / size;
+        for (let i = 0; i < n; i += size) for (let j = i, k = 0; j < i + half; j++, k += step) {
+          const l = j + half, tr = re[l] * cos[k] + im[l] * sin[k], ti = -re[l] * sin[k] + im[l] * cos[k];
+          re[l] = re[j] - tr; im[l] = im[j] - ti; re[j] += tr; im[j] += ti;
+        }
+      }
+    };
+  }
+
+  /* ---------- onset strength: log-spectral flux up to 5 kHz ---------- */
+  async function onsetEnv(x, sr, prog) {
+    const nF = Math.floor((x.length - N) / HOP) + 1; if (nF < 64) return null;
+    const fft = makeFFT(N), win = new Float32Array(N), re = new Float32Array(N), im = new Float32Array(N);
+    for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+    const kmax = Math.min(N / 2 - 1, Math.floor(5000 / (sr / N))), prev = new Float32Array(kmax + 1), env = new Float32Array(nF);
+    for (let f = 0; f < nF; f++) {
+      const o = f * HOP; for (let i = 0; i < N; i++) { re[i] = x[o + i] * win[i]; im[i] = 0; }
+      fft(re, im);
+      let flux = 0;
+      for (let k = 1; k <= kmax; k++) { const m = Math.log1p(1000 * Math.sqrt(re[k] * re[k] + im[k] * im[k]) / N); const d = m - prev[k]; if (d > 0) flux += d; prev[k] = m; }
+      env[f] = flux;
+      if ((f & 511) === 511) { prog && prog(f / nF * 0.8); await tick(); }
+    }
+    // remove the slow average so only hits stand out, then normalise
+    const w = Math.round(FR * 0.4), cs = new Float64Array(nF + 1); for (let i = 0; i < nF; i++) cs[i + 1] = cs[i] + env[i];
+    const out = new Float32Array(nF); let s2 = 0;
+    for (let i = 0; i < nF; i++) { const a = Math.max(0, i - w), b = Math.min(nF, i + w + 1), mean = (cs[b] - cs[a]) / (b - a); out[i] = Math.max(0, env[i] - mean); s2 += out[i] * out[i]; }
+    const sd = Math.sqrt(s2 / nF) || 1; for (let i = 0; i < nF; i++) out[i] /= sd;
+    const sm = new Float32Array(nF); for (let i = 0; i < nF; i++) sm[i] = 0.25 * out[Math.max(0, i - 1)] + 0.5 * out[i] + 0.25 * out[Math.min(nF - 1, i + 1)];
+    return sm;
+  }
+
+  /* ---------- tempo: enhanced autocorrelation with a gentle preference for 120 BPM ---------- */
+  function tempo(env) {
+    const n = env.length, Lmin = Math.floor(FR * 60 / 190), Lmax = Math.ceil(FR * 60 / 55), top = Lmax * 4 + 2, ac = new Float32Array(top + 1);
+    for (let l = 1; l <= top; l++) { if (l >= n - 8) break; let s = 0; for (let i = 0; i + l < n; i++) s += env[i] * env[i + l]; ac[l] = s / (n - l); }
+    const l0 = FR * 60 / 118, sc = new Float32Array(Lmax + 1);
+    for (let l = Lmin; l <= Lmax; l++) { const e = ac[l] + 0.5 * ac[2 * l] + 0.25 * ac[4 * l], w = Math.exp(-0.5 * Math.pow(Math.log2(l / l0) / 1.1, 2)); sc[l] = e * w; }
+    let best = Lmin; for (let l = Lmin; l <= Lmax; l++) if (sc[l] > sc[best]) best = l;
+    const vals = []; for (let l = Lmin; l <= Lmax; l++) vals.push(sc[l]); vals.sort((a, b) => a - b); const med = vals[vals.length >> 1] || 1e-9;
+    let T = best; if (best > Lmin && best < Lmax) { const a = sc[best - 1], b = sc[best], c = sc[best + 1], d = a - 2 * b + c; if (d < 0) T = best + 0.5 * (a - c) / d; }
+    return { T, conf: sc[best] / Math.max(med, 1e-9) };
+  }
+
+  /* ---------- beat tracking: dynamic programming (Ellis 2007) ---------- */
+  function track(env, T) {
+    const n = env.length, tight = 100, lo = Math.max(1, Math.round(T / 2)), hi = Math.round(T * 2), cum = new Float32Array(n), back = new Int32Array(n).fill(-1), pen = new Float32Array(hi + 1);
+    for (let t = lo; t <= hi; t++) pen[t] = -tight * Math.pow(Math.log(t / T), 2);
+    for (let i = 0; i < n; i++) {
+      let best = -1e9, bi = -1;
+      for (let t = lo; t <= hi; t++) { const j = i - t; if (j < 0) break; const s = cum[j] + pen[t]; if (s > best) { best = s; bi = j; } }
+      if (bi < 0 || (i < hi && best < 0)) { cum[i] = env[i]; back[i] = -1; } else { cum[i] = env[i] + best; back[i] = bi; }
+    }
+    // last strong local peak of the cumulative score
+    const peaks = []; for (let i = 1; i < n - 1; i++) if (cum[i] > cum[i - 1] && cum[i] >= cum[i + 1]) peaks.push(i);
+    if (!peaks.length) return [];
+    const pv = peaks.map(i => cum[i]).sort((a, b) => a - b), thr = 0.5 * pv[pv.length >> 1];
+    let end = peaks[peaks.length - 1]; for (let k = peaks.length - 1; k >= 0; k--) if (cum[peaks[k]] >= thr) { end = peaks[k]; break; }
+    const beats = []; for (let i = end; i >= 0; i = back[i]) { beats.push(i); if (back[i] < 0) break; }
+    return beats.reverse();
+  }
+
+  /* ---------- public: analyse a file ---------- */
+  D.analyze = async function (file, prog) {
+    if (file.size > MAX_BYTES) return { ok: false, why: 'big' };
+    const dec = await decode(file); prog && prog(0.05);
+    if (dec.x.length < SR * 4) return { ok: false, why: 'short' };
+    const env = await onsetEnv(dec.x, dec.sr, prog); dec.x = null;
+    if (!env) return { ok: false, why: 'short' };
+    let act = 0; for (let i = 0; i < env.length; i++) if (env[i] > 0.8) act++;
+    if (act / env.length < 0.01) return { ok: false, why: 'unsteady' };      // a flat tone or near silence has no hits to follow
+    await tick(); const tp = tempo(env); prog && prog(0.9);
+    const fr = track(env, tp.T);
+    if (fr.length < 8 || tp.conf < 1.35) return { ok: false, why: 'unsteady', conf: tp.conf };
+    const times = fr.map(f => (f * HOP + N) / SR + D.LAG), iv = []; for (let i = 1; i < times.length; i++) iv.push(times[i] - times[i - 1]);
+    iv.sort((a, b) => a - b); const bpm = 60 / iv[iv.length >> 1];
+    return { ok: true, beats: times, bpm, conf: tp.conf };
+  };
+
+  /* ---------- hooked to the current song ---------- */
+  function setState(s) { D.state = s; GR.emit('detect', s); }
+  D.run = async function (manual) {
+    const m = A.music; if (!m || !m.file) return setState(manual ? 'Add a song first' : '');
+    if (D.busy) return; D.busy = true; const tok = ++D.token, file = m.file; D.bpm = 0;
+    const btn = $('beatAuto'); if (btn) { btn.disabled = true; }
+    setState('Finding beats\u2026 0%');
+    try {
+      const r = await D.analyze(file, p => { if (tok === D.token) setState('Finding beats\u2026 ' + Math.round(p * 100) + '%'); });
+      if (tok !== D.token || A.music !== m) return;
+      if (r.ok) {
+        m.beats = r.beats; m.beatsAuto = true; D.bpm = Math.round(r.bpm); m.beatsRaw = r.beats.slice();
+        setState(D.bpm + ' BPM \u00b7 ' + r.beats.length + ' beats found'); GR.emit('beats'); GR.R.dirty();
+        if (manual || true) GR.toast('Found the beat: ' + D.bpm + ' BPM. Bloom will land on it.', 3200);
+      } else setState(r.why === 'big' ? 'Song is too large to analyze. Tap along instead.' : r.why === 'short' ? 'Song is too short to find a beat.' : 'No steady beat found. Tap along instead.');
+    } catch (e) { if (tok === D.token) setState('Couldn\u2019t analyze this song. Tap along instead.'); }
+    finally { if (tok === D.token) { D.busy = false; if (btn) btn.disabled = false; } }
+  };
+  D.auto = function () { D.token++; D.busy = false; setState(''); setTimeout(() => { if (A.music && A.music.file && !A.music.beats) D.run(false); }, 700); };
+
+  /* wrong tempo by a factor of two is the usual miss, so offer quick fixes */
+  D.half = function () { const m = A.music; if (!m || !m.beats || m.beats.length < 4) return; m.beats = m.beats.filter((_, i) => i % 2 === 0); m.beatsAuto = true; D.bpm = Math.round(D.bpm / 2) || 0; setState((D.bpm ? D.bpm + ' BPM \u00b7 ' : '') + m.beats.length + ' beats'); GR.emit('beats'); };
+  D.double = function () { const m = A.music; if (!m || !m.beats || m.beats.length < 2) return; const b = m.beats, o = []; for (let i = 0; i < b.length; i++) { o.push(b[i]); if (i + 1 < b.length) o.push((b[i] + b[i + 1]) / 2); } m.beats = o; m.beatsAuto = true; D.bpm = Math.round(D.bpm * 2) || 0; setState((D.bpm ? D.bpm + ' BPM \u00b7 ' : '') + o.length + ' beats'); GR.emit('beats'); };
 })();
 
 </script>
@@ -1984,7 +2125,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   GR.audio.PACKS.forEach(([k, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.k = k; b.textContent = n; b.onclick = () => { GR.audio.pack = k; GR.audio.ensure(); markPacks(); if (k !== 'off') GR.audio.play(4, .6, 0); }; $('packChips').appendChild(b); });
   function markPacks() { document.querySelectorAll('#packChips .chip').forEach(b => b.classList.toggle('on', b.dataset.k === GR.audio.pack)); }
   $('mp3File').addEventListener('click', () => { try { H.releaseMemory(); } catch (e) {} }, true);   // free memory before the system file picker opens
-  const pickMusic = (e) => { const f = e.target.files[0]; if (!f) return; $('mp3Name').textContent = 'Loading ' + f.name + '\u2026'; setTimeout(() => { try { GR.audio.loadMusic(f); } catch (err) { GR.toast('Couldn\u2019t open that file'); } e.target.value = ''; }, 60); };
+  const pickMusic = (e) => { const f = e.target.files[0]; if (!f) return; $('mp3Name').textContent = 'Loading ' + f.name + '\u2026'; setTimeout(() => { try { GR.audio.loadMusic(f); if (GR.detect) GR.detect.auto(); } catch (err) { GR.toast('Couldn\u2019t open that file'); } e.target.value = ''; }, 60); };
   $('mp3File').onchange = pickMusic;
   document.querySelectorAll('#audTabs button').forEach(b => b.onclick = () => {
     document.querySelectorAll('#audTabs button').forEach(x => x.classList.toggle('on', x === b));
@@ -2230,8 +2371,12 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   $('beatTap').addEventListener('pointerdown', (e) => { e.preventDefault(); GR.beats.tap(); });
   $('beatClear').onclick = () => GR.beats.clear();
   $('beatSnap').onclick = () => { GR.beats.snap = !GR.beats.snap; pressed($('beatSnap'), GR.beats.snap); };
-  const beatInfo = () => { const n = GR.beats.marks().length; $('beatCount').textContent = n ? n + ' beats marked' + (A.music && A.music.beatsAuto ? ' (loop)' : '') : 'No beats marked'; };
+  const beatInfo = () => { const n = GR.beats.marks().length; $('beatCount').textContent = n ? n + ' beats marked' + (A.music && A.music.beatsAuto ? (A.music.beatsRaw ? ' (found)' : ' (loop)') : '') : 'No beats marked'; };
   GR.on('beats', beatInfo); GR.on('music', beatInfo);
+
+  $('beatAuto').onclick = () => GR.detect.run(true);
+  $('beatHalf').onclick = () => GR.detect.half(); $('beatDouble').onclick = () => GR.detect.double();
+  GR.on('detect', (s) => { $('beatAutoState').textContent = s; });
 
   /* beat colours + mic */
   $('beatColorTog').onclick = () => { GR.beatColor.on = !GR.beatColor.on; pressed($('beatColorTog'), GR.beatColor.on, 'Beat colors on', 'Beat colors off'); if (GR.beatColor.on && !A.musicPlaying() && !A.micOn) GR.toast('Colors shift on each beat while music or the mic is active', 3000); };
