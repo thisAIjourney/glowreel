@@ -339,7 +339,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
     <div class="grp">
       <button class="colorbtn" id="btnWheel" aria-label="Choose color" title="Choose color. Used by brushes, text, shapes and Fill."><i id="swFront"></i></button>
       <select id="paletteSelect" aria-label="Palette">
-        <option value="neon">Neon</option><option value="pastel">Pastel</option><option value="sunset">Sunset</option><option value="ocean">Ocean</option><option value="mono">Mono</option><option value="rainbow">Rainbow</option>
+        <option value="neon">Neon</option><option value="pastel">Pastel</option><option value="sunset">Sunset</option><option value="ocean">Ocean</option><option value="mono">Mono</option><option value="rainbow">Rainbow</option><option value="christmas">Christmas</option>
       </select>
       <button class="btn wide" id="btnBloom" aria-label="Bloom rewind" title="Bloom rewind"><span data-ico="bloom"></span>Bloom <small id="bloomSpLbl">0.25x</small></button>
       <div id="palChips"></div>
@@ -426,6 +426,8 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
       <div class="row" style="margin-top:12px"><button class="chip on" id="bloomMusicTog" aria-pressed="true">Play song with Bloom</button></div>
       <div class="row" style="margin-top:12px;justify-content:space-between"><span class="hexout">Reel length</span>
         <select id="reelLen" aria-label="Reel length"><option value="manual">Use Bloom speed</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option><option value="song">Whole song</option></select></div>
+      <div class="row" style="margin-top:12px"><button class="chip" id="bloomLoopTog" aria-pressed="false">Repeat Bloom to fill the length</button></div>
+      <p class="note" id="loopNote">Off: Bloom stretches to fit the length. On: Bloom keeps your speed and replays until the length (or the whole song) is filled.</p>
       <label class="lbl">Start song at <output id="startOut" class="hexout">0:00</output><input type="range" id="startAt" min="0" max="100" value="0" aria-label="Song start position"></label>
     </section>
     <section data-p="sound" hidden>
@@ -493,15 +495,16 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Layers</b> (Back, Middle, Front): hide, reorder or clear each one. Bloom reveals them in order.</p>
         <p><b>Shape</b>: drag to draw one, then drag its body to move, corner dots to resize, top dot to rotate. Tap any shape to select it again, and tap the trash to delete it. Use the Line and Fill swatches to color it.</p>
         <p><b>Brushes</b> opens four more neon brushes: Spark, Spray, Beads and Electric.</p>
+        <p><b>Palettes</b> include a Christmas set: red, green, gold, white, ice blue and pink.</p>
         <p><b>Fill</b> paints inside a closed outline you drew, using your current color. The background only changes in BG.</p></div>
       <div><h3 style="margin-top:0">Share</h3>
-        <p><b>Bloom</b> replays your art in order with a glowing leading edge. It starts at 0.25x. In Bloom, tap <b>Reel</b> to record it hands-free, with your song if you loaded one.</p>
+        <p><b>Bloom</b> replays your art in order with a glowing leading edge. It starts at 0.25x. In Bloom, tap <b>Reel</b> to record it hands-free, with your song if you loaded one. In Audio, Reel tab, turn on <b>Repeat Bloom</b> and it replays again and again until your reel length (or the whole song) is filled.</p>
         <p><b>Audio</b>: load a song, turn on Beat glow so the art pulses with the bass, and set a Reel length so Bloom fits the song.</p>
         <p><b>Aspect</b> picks a framing: 9:16, 1:1 or 16:9. Drawing stays inside the frame, and exports match it.</p>
         <p><b>Export</b> makes a PNG. Turn on Transparent export in BG for sticker-style PNGs.</p>
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
-        <p class="note" id="verNote">GlowReel build 2026-12-19 23:30 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-19 23:37 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -538,6 +541,7 @@ GR.PALETTES = {
   ocean: ['#0aa5ff', '#00e0d0', '#4d7cff', '#a0f0ff', '#1b3b8f', '#7fffd4'],
   mono: ['#ffffff', '#d0d6e0', '#9aa4b5', '#6b7588', '#434b5c', '#1c2130'],
   rainbow: ['#ff3b3b', '#ff9f1a', '#ffe81a', '#3bff6b', '#2fb7ff', '#a24bff'],
+  christmas: ['#ff2a3d', '#14e05a', '#ffd84d', '#ffffff', '#7fdcff', '#ff7ab8'],
 };
 GR.BG_PRESETS = [
   ['Obsidian', '#05070c'], ['Pure Black', '#000000'], ['Midnight', '#0b1030'], ['Slate', '#232a3a'], ['White', '#ffffff'],
@@ -1102,7 +1106,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
 /* Bloom: replays every recorded stroke segment in order with a glowing leading edge. Default speed 0.25x. */
 (function () {
   const { R, H } = GR;
-  const B = GR.bloom = { active: false, playing: false, pos: 0, total: 0, speed: 0.25, list: [], starts: [], head: null, dur: 5, drawn: 0, withMusic: true, reelLen: 'manual', startAt: 0, musicOn: false, t: 0, T: [0, 1], P: [0, 1], marks: [] };
+  const B = GR.bloom = { active: false, playing: false, pos: 0, total: 0, speed: 0.25, list: [], starts: [], head: null, dur: 5, drawn: 0, withMusic: true, reelLen: 'manual', startAt: 0, musicOn: false, t: 0, T: [0, 1], P: [0, 1], marks: [], loopFill: false, loop: false, L: 0, elapsed: 0, cycle: 0, hold: 0 };
 
   function build() {
     B.list = H.bloomOps(); B.starts = []; let t = 0;
@@ -1137,6 +1141,13 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (B.reelLen === 'song') { const d = GR.audio.musicDuration(); return d ? Math.max(2, d - B.startAt) : null; }
     return typeof B.reelLen === 'number' ? B.reelLen : null;
   };
+  /* repeat mode: how long the reel should run when Bloom replays on a loop (needs a numeric length or the whole song) */
+  B.loopLen = function () {
+    if (!B.loopFill) return null;
+    if (B.reelLen === 'song') { if (!music() || !B.withMusic) return null; const d = GR.audio.musicDuration(); return d ? Math.max(2, d - B.startAt) : null; }
+    return typeof B.reelLen === 'number' ? B.reelLen : null;
+  };
+  const holdFor = (d) => Math.min(1.2, Math.max(.4, d * .08));   // brief pause on the finished drawing between passes
   function musicTo(sec, play) {
     const m = music(); if (!m || !B.withMusic) return;
     try { m.el.currentTime = Math.max(0, sec); } catch (e) {}
@@ -1150,7 +1161,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     const d = B.dur / B.speed, tot = B.total, m = music(), beats = (m && B.withMusic && GR.beats && GR.beats.snap && m.beats) ? m.beats : null;
     const T = [0], P = [0]; B.marks = [];
     if (beats && B.list.length > 1) {
-      const marks = beats.map(b => b - B.startAt).filter(x => x > .05 && x < d - .05), N = B.list.length, M = marks.length;
+      const off = B.startAt + (B.loop ? B.cycle * (d + B.hold) : 0), marks = beats.map(b => b - off).filter(x => x > .05 && x < d - .05), N = B.list.length, M = marks.length;
       if (M >= 2) {
         let lastJ = 0; B.marks = marks;
         for (let k = 0; k < M; k++) {
@@ -1172,7 +1183,9 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (GR.live && GR.live.shape) GR.live.commit();
     build();
     if (!B.total) { GR.toast('Draw something first, then Bloom it'); return false; }
-    const tl = B.targetLen(); if (tl) { B.speed = GR.clamp(B.dur / tl, .03, 8); GR.state.bloomSpeed = B.speed; }
+    const L = B.loopLen(), d1 = B.dur / B.speed; B.loop = !!(L && d1 + holdFor(d1) < L * .97); B.cycle = 0; B.elapsed = 0;
+    if (B.loop) { B.L = L; B.hold = holdFor(d1); }
+    else { const tl = B.targetLen(); if (tl) { B.speed = GR.clamp(B.dur / tl, .03, 8); GR.state.bloomSpeed = B.speed; } }
     GR.audio.ensure(); musicTo(B.startAt, !!music());
     buildWarp(); B.t = 0;
     B.active = true; B.playing = true; B.pos = 0; B.drawn = 0; B.head = null;
@@ -1181,18 +1194,35 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   };
   B.stop = function () { B.active = false; B.playing = false; if (B.musicOn && music()) music().el.pause(); B.musicOn = false; GR.emit('bloom'); GR.emit('music'); R.dirty(); };
   B.toggle = function () {
-    if (B.pos >= B.total) { B.pos = 0; B.t = 0; B.playing = true; paintTo(0); musicTo(B.startAt, !!music()); }
+    if (B.loop ? B.elapsed >= B.L : B.pos >= B.total) { if (B.loop) B.restart(); else { B.pos = 0; B.t = 0; B.playing = true; paintTo(0); musicTo(B.startAt, !!music()); } }
     else { B.playing = !B.playing; if (B.musicOn && music()) { if (B.playing) { GR.audio.routeMusic(); music().el.play().catch(() => {}); } else music().el.pause(); GR.emit('music'); } }
     GR.emit('bloom');
   };
-  B.restart = function () { B.pos = 0; B.t = 0; buildWarp(); B.playing = true; paintTo(0); musicTo(B.startAt, !!music()); GR.emit('bloom'); R.dirty(); };
-  B.seek = function (f) { B.pos = f * B.total; B.t = warpT(B.pos); paintTo(Math.floor(B.pos)); if (B.musicOn) { const m = music(); if (m) try { m.el.currentTime = B.startAt + B.t; } catch (e) {} } R.dirty(); GR.emit('bloom-tick'); };
-  B.setSpeed = function (s) { B.speed = s; GR.state.bloomSpeed = s; if (B.active) { buildWarp(); B.t = warpT(B.pos); } GR.emit('bloom'); };
-  B.progress = () => B.total ? B.pos / B.total : 0;
-  B.clock = function () { const d = B.dur / B.speed; return [B.active ? B.t : B.progress() * d, d]; };
+  B.restart = function () { B.pos = 0; B.t = 0; B.elapsed = 0; B.cycle = 0; buildWarp(); B.playing = true; paintTo(0); musicTo(B.startAt, !!music()); GR.emit('bloom'); R.dirty(); };
+  function setElapsed(e) {
+    const d = B.dur / B.speed, cyc = d + B.hold; B.elapsed = GR.clamp(e, 0, B.L);
+    const c = Math.floor(Math.min(B.elapsed, B.L - 1e-6) / cyc), within = B.elapsed - c * cyc;
+    if (c !== B.cycle) { B.cycle = c; buildWarp(); }
+    B.t = Math.min(d, within); B.pos = within >= d ? B.total : Math.min(B.total, warpP(B.t));
+  }
+  B.seek = function (f) {
+    if (B.loop) { setElapsed(f * B.L); paintTo(Math.floor(B.pos)); if (B.musicOn) { const m = music(); if (m) try { m.el.currentTime = B.startAt + B.elapsed; } catch (e) {} } R.dirty(); GR.emit('bloom-tick'); return; }
+    B.pos = f * B.total; B.t = warpT(B.pos); paintTo(Math.floor(B.pos)); if (B.musicOn) { const m = music(); if (m) try { m.el.currentTime = B.startAt + B.t; } catch (e) {} } R.dirty(); GR.emit('bloom-tick'); };
+  B.setSpeed = function (s) { B.speed = s; GR.state.bloomSpeed = s; if (B.active) { if (B.loop) { const keep = B.cycle; B.hold = holdFor(B.dur / s); buildWarp(); B.t = warpT(B.pos); B.elapsed = Math.min(B.L, keep * (B.dur / s + B.hold) + B.t); B.syncMusic(); } else { buildWarp(); B.t = warpT(B.pos); } } GR.emit('bloom'); };
+  B.progress = () => B.loop && B.active ? (B.L ? B.elapsed / B.L : 0) : (B.total ? B.pos / B.total : 0);
+  B.clock = function () { const d = B.dur / B.speed; if (B.loop && B.active) return [B.elapsed, B.L]; return [B.active ? B.t : (B.total ? B.pos / B.total : 0) * d, d]; };
 
+  function tickLoop(dt, d) {
+    const t0 = B.t, c0 = B.cycle; setElapsed(B.elapsed + dt);
+    if (B.cycle === c0 && B.marks.length && B.musicOn && GR.beat) for (const mk of B.marks) if (mk > t0 && mk <= B.t) { GR.beat.pulse = 1; GR.beat.last = performance.now(); break; }
+    paintTo(Math.floor(B.pos));
+    if (GR.audio) GR.audio.bloomNote(B.total ? B.pos / B.total : 0, B.head);
+    if (B.elapsed >= B.L) { B.playing = false; if (B.musicOn && music()) { music().el.pause(); GR.emit('music'); } GR.emit('bloom'); if (GR.exp.reelAuto) GR.exp.reelDone(); }
+    GR.emit('bloom-tick'); R.dirty();
+  }
   B.tick = function (dt) {
     if (!B.active || !B.playing) return;
+    if (B.loop) return tickLoop(dt, B.dur / B.speed);
     const d = B.dur / B.speed, t0 = B.t; B.t = Math.min(d, B.t + dt);
     B.pos = B.t >= d ? B.total : Math.min(B.total, warpP(B.t));
     if (B.marks.length && B.musicOn && GR.beat) for (const mk of B.marks) if (mk > t0 && mk <= B.t) { GR.beat.pulse = 1; GR.beat.last = performance.now(); break; }
@@ -1513,7 +1543,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     L.cursor = Math.min(L.cursor, L.lines.length); R.dirty();
   };
   L.span = function () {
-    const B = GR.bloom, tl = B.targetLen && B.targetLen(), d = A.musicDuration();
+    const B = GR.bloom, tl = (B.loopLen && B.loopLen()) || (B.targetLen && B.targetLen()), d = A.musicDuration();
     return { start: B.startAt || 0, len: tl || (d ? Math.max(2, d - (B.startAt || 0)) : 20) };
   };
   L.auto = function () {
@@ -1530,7 +1560,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   L.now = function () {   // seconds on the song clock, or null when nothing is playing
     const B = GR.bloom;
     if (A.musicPlaying()) return A.music.el.currentTime;
-    if (B.active && B.playing) return (B.startAt || 0) + B.t;
+    if (B.active && B.playing) return (B.startAt || 0) + (B.loop ? B.elapsed : B.t);
     return null;
   };
   L.live = () => L.on && L.lines.length > 0 && L.now() !== null;
@@ -2425,6 +2455,11 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   $('beatInt').oninput = (e) => { GR.beat.intensity = e.target.value / 100; };
   $('bloomMusicTog').onclick = () => { B0().withMusic = !B0().withMusic; const on = B0().withMusic; $('bloomMusicTog').classList.toggle('on', on); $('bloomMusicTog').setAttribute('aria-pressed', on); };
   const B0 = () => GR.bloom;
+  $('bloomLoopTog').onclick = () => {
+    const bl = B0(); bl.loopFill = !bl.loopFill; const on = bl.loopFill, t = $('bloomLoopTog');
+    t.classList.toggle('on', on); t.setAttribute('aria-pressed', on);
+    if (on && bl.reelLen === 'manual') { bl.reelLen = GR.audio.musicDuration() ? 'song' : 30; $('reelLen').value = String(bl.reelLen); GR.toast('Repeating to fill ' + (bl.reelLen === 'song' ? 'the whole song' : '30 seconds') + '. Change Reel length above if you like.', 3200); }
+  };
   $('reelLen').onchange = (e) => { const v = e.target.value; B0().reelLen = (v === 'manual' || v === 'song') ? v : +v; };
   const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   $('startAt').oninput = (e) => { const d = GR.audio.musicDuration(); B0().startAt = d * e.target.value / 100; $('startOut').textContent = mmss(B0().startAt); };
