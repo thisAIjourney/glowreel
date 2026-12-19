@@ -10,6 +10,8 @@
 <meta name="theme-color" content="#05070c">
 <title>GlowReel</title>
 <meta name="claude:search" content="GlowReel is an iPad-style neon drawing and reel-making studio for Apple Pencil. Draw with glow brushes, add neon text and vector shapes, flood fill, work in three layers, load a song for beat-reactive glow, then replay everything as a Bloom animation and record a reel for TikTok, Instagram or YouTube Shorts.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
 <style>
 /* GlowReel styles. Layout idea: one full-bleed canvas, everything else is floating neon glass. */
 :root{
@@ -242,6 +244,10 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
 .linkbtn{background:none;border:0;color:var(--cy);text-decoration:underline;font:inherit;padding:0;cursor:pointer}
 [hidden]{display:none!important}
 
+/* backup row */
+.bkrow{margin-top:4px}.bkrow .pill{flex:1;height:38px;display:flex;align-items:center;justify-content:center;font-size:13px;position:relative;overflow:hidden;cursor:pointer}
+.bkfile input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+
 </style>
 </head>
 <body>
@@ -426,6 +432,8 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
     <header><h2>Gallery</h2><button class="pill" id="galClose">Close</button></header>
     <div class="saverow"><input id="saveName" type="text" placeholder="Name this canvas" maxlength="40" aria-label="Canvas name"><button class="pill main" id="saveBtn">Save current</button></div>
     <p class="note" id="galNote"></p>
+    <div class="saverow bkrow"><button class="pill" id="bkSave">Back up all canvases</button><label class="pill bkfile">Restore from backup<input type="file" id="bkFile"></label></div>
+    <p class="note" id="bkNote"></p>
     <h3>Your canvases <span id="galPager"></span></h3><div class="grid" id="galUser"></div>
     <h3>Starter presets</h3><div class="grid" id="galPresets"></div>
   </div></div>
@@ -471,7 +479,8 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Audio</b>: load a song, turn on Beat glow so the art pulses with the bass, and set a Reel length so Bloom fits the song.</p>
         <p><b>Aspect</b> picks a framing: 9:16, 1:1 or 16:9. Drawing stays inside the frame, and exports match it.</p>
         <p><b>Export</b> makes a PNG. Turn on Transparent export in BG for sticker-style PNGs.</p>
-        <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves.</p>
+        <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
+        <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -2089,8 +2098,10 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     const pg = $('galPager'); pg.innerHTML = '';
     if (pages > 1) { const pv = document.createElement('button'), nx = document.createElement('button'), lb = document.createElement('span'); pv.textContent = '\u2039'; nx.textContent = '\u203a'; lb.textContent = (galPage + 1) + ' / ' + pages; pv.disabled = galPage === 0; nx.disabled = galPage >= pages - 1; pv.onclick = () => { galPage--; refreshGallery(); }; nx.onclick = () => { galPage++; refreshGallery(); }; pg.append(pv, lb, nx); }
     if (ui.fitSheet) requestAnimationFrame(() => ui.fitSheet(gal));
+    GR.emit('gallery', list);
     const pb = $('galPresets'); if (!pb.children.length) GR.store.PRESETS.forEach(p => { const rec = { id: p.id, name: p.name, thumb: GR.store.presetThumb(p), mode: p.mode, sym: p.sym, mirror: p.mirror, bg: p.bg, build: p.build }; pb.appendChild(card(p, true)); pb.lastChild.querySelector('.th').style.backgroundImage = `url(${rec.thumb})`; });
   }
+  ui.refreshGallery = refreshGallery;
   $('btnGallery').onclick = () => { ui.closePops(); gal.classList.add('on'); refreshGallery(); };
   $('galClose').onclick = () => gal.classList.remove('on');
   $('saveBtn').onclick = async () => {
@@ -2366,6 +2377,83 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   setUnlocked(!!(saved && saved.key));
   if (saved && saved.key) L.key = saved.key;
   setTimeout(() => { try { L.recheck(); } catch (e) { } }, 4000);
+})();
+
+</script>
+<script>
+'use strict';
+/* Backup / restore: one .glowreel file holds every saved canvas (plus the current unsaved one), so work survives cleared browser data or a new iPad. */
+(function () {
+  const $ = GR.$, S = GR.store, H = GR.H;
+  const B = GR.backup = { prepared: null };
+  const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`; };
+
+  /* build the file ahead of the tap: the iOS share sheet only opens if nothing is awaited between the tap and navigator.share */
+  B.make = async function () {
+    const list = await S.list(), items = list.map(r => ({ ...r }));
+    if (H.ops.length && GR.unsaved) { try { items.unshift(S.snapshot('Current canvas ' + new Date().toLocaleDateString([], { month: 'short', day: 'numeric' }))); } catch (e) { } }
+    const blob = new Blob([JSON.stringify({ app: 'glowreel', v: 1, exported: Date.now(), count: items.length, items })], { type: 'application/json' });
+    return { blob, count: items.length, name: `GlowReel-backup-${stamp()}.glowreel` };
+  };
+  B.prep = async function () { B.prepared = null; try { B.prepared = await B.make(); } catch (e) { } };
+  GR.on('gallery', () => { B.prep(); });
+
+  B.save = async function () {
+    const p = B.prepared || await B.make();
+    if (!p.count) return GR.toast('Nothing to back up yet. Save a canvas first.', 2800);
+    try {
+      const f = new File([p.blob], p.name, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); GR.toast('Backup ready: choose Save to Files'); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const ok = await GR.exp.save(p.name, p.blob);
+    if (ok) $('bkNote').textContent = p.count + ' canvas' + (p.count === 1 ? '' : 'es') + ' in ' + p.name;
+  };
+
+  /* validate before anything touches the gallery: the file is untrusted */
+  function clean(r) {
+    if (!r || typeof r !== 'object') return null;
+    let ops = r.ops; if (typeof ops !== 'string') { try { ops = JSON.stringify(ops); } catch (e) { return null; } }
+    let arr; try { arr = JSON.parse(ops); } catch (e) { return null; }
+    if (!Array.isArray(arr)) return null;
+    const bg = r.bg && typeof r.bg === 'object' ? { color: String(r.bg.color || '#05070c').slice(0, 9), pattern: String(r.bg.pattern || 'solid').slice(0, 12) } : { color: '#05070c', pattern: 'solid' };
+    let id = typeof r.id === 'string' && /^[\w-]{1,40}$/.test(r.id) && r.id !== '__auto' ? r.id : GR.uid();
+    return {
+      id, name: String(r.name || 'Restored canvas').slice(0, 40), ts: Number(r.ts) || Date.now(),
+      thumb: typeof r.thumb === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(r.thumb) ? r.thumb : '',
+      bg, transparent: !!r.transparent, aspect: typeof r.aspect === 'string' ? r.aspect.slice(0, 8) : 'full',
+      layers: typeof r.layers === 'string' ? r.layers : undefined, layer: Number.isFinite(r.layer) ? r.layer : 1,
+      bloom: r.bloom && typeof r.bloom === 'object' ? { speed: Number(r.bloom.speed) || .25, segments: Number(r.bloom.segments) || 0 } : undefined,
+      ops,
+    };
+  }
+  B.restore = async function (file) {
+    const note = $('bkNote');
+    if (!file) return;
+    if (file.size > 150 * 1048576) { note.textContent = 'That file is too large to be a GlowReel backup.'; return; }
+    let data; try { data = JSON.parse(await file.text()); } catch (e) { note.textContent = 'That file isn\u2019t a GlowReel backup.'; GR.toast('That file isn\u2019t a GlowReel backup'); return; }
+    if (!data || data.app !== 'glowreel' || !Array.isArray(data.items)) { note.textContent = 'That file isn\u2019t a GlowReel backup.'; GR.toast('That file isn\u2019t a GlowReel backup'); return; }
+    let n = 0, bad = 0;
+    for (const raw of data.items.slice(0, 500)) { const r = clean(raw); if (!r) { bad++; continue; } await S.put(r); n++; }
+    note.textContent = n ? 'Restored ' + n + ' canvas' + (n === 1 ? '' : 'es') + (bad ? ' (' + bad + ' skipped)' : '') + '.' : 'No canvases found in that file.';
+    GR.toast(n ? 'Restored ' + n + ' canvas' + (n === 1 ? '' : 'es') : 'Nothing to restore');
+    if (GR.ui.refreshGallery) GR.ui.refreshGallery();
+  };
+
+  $('bkSave').onclick = () => B.save();
+  const inp = $('bkFile');
+  inp.addEventListener('click', () => { try { H.releaseMemory(); } catch (e) { } }, true);
+  inp.addEventListener('change', async () => { const f = inp.files && inp.files[0]; inp.value = ''; await B.restore(f); });
+})();
+
+</script>
+<script>
+'use strict';
+/* Offline install: register the service worker only on the real hosted page (https, top-level). The artifact preview and local files skip it. */
+(function () {
+  const ok = 'serviceWorker' in navigator && location.protocol === 'https:' && window.top === window.self;
+  GR.pwa = { supported: ok, standalone: !!(window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) };
+  if (!ok && !(location.hostname === 'localhost' && 'serviceWorker' in navigator && window.top === window.self)) return;
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => { }); });
 })();
 
 </script>
