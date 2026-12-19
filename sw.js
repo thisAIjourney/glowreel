@@ -1,7 +1,7 @@
 /* GlowReel service worker: keeps the app working offline.
    Pages: network first (so updates arrive), falling back to the saved copy. Icons and manifest: saved copy first.
    Only same-site GET requests are handled; license checks to Gumroad pass straight through. */
-const CACHE = 'glowreel-v1';
+const CACHE = 'glowreel-v2';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -17,7 +17,7 @@ self.addEventListener('fetch', (e) => {
   if (isPage) {
     e.respondWith((async () => {
       try {
-        const net = await Promise.race([fetch(req), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 5000))]);
+        const net = await Promise.race([fetch(req, { cache: 'no-cache' }), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 5000))]);
         if (net && net.ok) { const c = await caches.open(CACHE); c.put('index.html', net.clone()); }
         return net;
       } catch (err) {

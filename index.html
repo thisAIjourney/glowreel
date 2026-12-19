@@ -484,6 +484,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Export</b> makes a PNG. Turn on Transparent export in BG for sticker-style PNGs.</p>
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
+        <p class="note" id="verNote">GlowReel build 2026-12-19 23:03 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -2597,6 +2598,16 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
 (function () {
   const ok = 'serviceWorker' in navigator && location.protocol === 'https:' && window.top === window.self;
   GR.pwa = { supported: ok, standalone: !!(window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) };
+  /* pull the newest copy straight from the server, then reload */
+  GR.pwa.refresh = async function () {
+    const btn = GR.$('updBtn'); if (btn) btn.textContent = 'Checking\u2026';
+    try {
+      if ('serviceWorker' in navigator) { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); }
+      if (window.caches) { const r = await fetch('index.html', { cache: 'reload' }); if (r.ok) for (const k of await caches.keys()) if (k.startsWith('glowreel-')) { const c = await caches.open(k); await c.put('index.html', r.clone()); } }
+    } catch (e) { GR.toast('Couldn\u2019t reach the server. Try again with internet.', 3000); if (btn) btn.textContent = 'Check for update'; return; }
+    location.reload();
+  };
+  if (GR.$('updBtn')) GR.$('updBtn').onclick = () => GR.pwa.refresh();
   if (!ok && !(location.hostname === 'localhost' && 'serviceWorker' in navigator && window.top === window.self)) return;
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => { }); });
 })();
