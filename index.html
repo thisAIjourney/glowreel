@@ -248,6 +248,14 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
 .bkrow{margin-top:4px}.bkrow .pill{flex:1;height:38px;display:flex;align-items:center;justify-content:center;font-size:13px;position:relative;overflow:hidden;cursor:pointer}
 .bkfile input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 
+/* neon brush pack */
+#brushList{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.brushopt{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 8px 8px;border-radius:14px;background:rgba(255,255,255,.05);border:1.5px solid transparent;text-align:left;color:var(--ink)}
+.brushopt canvas{width:100%;height:40px;border-radius:9px;background:rgba(0,0,0,.35);margin-bottom:4px}
+.brushopt b{font-size:13px}.brushopt small{font-size:11px;color:var(--mute)}
+.brushopt.on{border-color:var(--cy);background:linear-gradient(180deg,rgba(61,245,255,.16),rgba(255,61,216,.12))}
+#btnBrush .bico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
 </style>
 </head>
 <body>
@@ -318,6 +326,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
       <button class="tool on" data-tool="pencil" aria-label="Pencil"><span data-ico="pencil"></span>Pencil</button>
       <button class="tool" data-tool="dual" aria-label="Dual"><span data-ico="dual"></span>Dual</button>
       <button class="tool" data-tool="glow" aria-label="Glow"><span data-ico="glow"></span>Glow</button>
+      <button class="tool" data-tool="brush" id="btnBrush" aria-label="Neon brushes"><span class="bico" style="display:contents"></span><span id="brushLbl">Spark</span></button>
       <button class="tool" data-tool="eraser" aria-label="Eraser"><span data-ico="eraser"></span>Eraser</button>
       <button class="tool" data-tool="shape" aria-label="Shape"><span data-ico="shape"></span>Shape</button>
       <button class="tool" data-tool="text" aria-label="Text"><span data-ico="text"></span>Text</button>
@@ -351,6 +360,13 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
     <h4>Palette</h4>
     <div class="chips" id="colPal"></div>
     <button class="pill main donebtn" id="colDone">Done</button>
+  </div>
+
+  <div id="brushPop" class="pop" role="dialog" aria-label="Neon brushes" style="width:340px">
+    <h4>Neon brushes</h4>
+    <div id="brushList"></div>
+    <p class="note">Uses your current color. Rainbow ink and symmetry work with every brush.</p>
+    <button class="pill main" id="brushDone" style="width:100%;margin-top:6px">Done</button>
   </div>
 
   <div id="layerPop" class="pop" role="dialog" aria-label="Layers">
@@ -476,6 +492,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Select</b>: tap any shape, caption or closed outline you drew to move it, resize it (corner dots), rotate it (top dot), recolor it or delete it. Delete or Backspace also removes it.</p>
         <p><b>Layers</b> (Back, Middle, Front): hide, reorder or clear each one. Bloom reveals them in order.</p>
         <p><b>Shape</b>: drag to draw one, then drag its body to move, corner dots to resize, top dot to rotate. Tap any shape to select it again, and tap the trash to delete it. Use the Line and Fill swatches to color it.</p>
+        <p><b>Brushes</b> opens four more neon brushes: Spark, Spray, Beads and Electric.</p>
         <p><b>Fill</b> paints inside a closed outline you drew, using your current color. The background only changes in BG.</p></div>
       <div><h3 style="margin-top:0">Share</h3>
         <p><b>Bloom</b> replays your art in order with a glowing leading edge. It starts at 0.25x. In Bloom, tap <b>Reel</b> to record it hands-free, with your song if you loaded one.</p>
@@ -484,7 +501,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Export</b> makes a PNG. Turn on Transparent export in BG for sticker-style PNGs.</p>
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
-        <p class="note" id="verNote">GlowReel build 2026-12-19 23:03 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-19 23:30 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -619,7 +636,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   const segColor = (op, p) => op.rainbow ? hsl2hex(Math.round(((op.h0 + p[3] * 0.45) % 360) / 4) * 4, 100, 62) : op.color;
 
   /* ---------- stroke ops ---------- */
-  R.opCost = (op) => op.t === 's' ? R.unitCount(op) * (op.sym || 1) * (op.mirror ? 2 : 1) * (op.tool === 'glow' ? 3 : op.tool === 'dual' ? 2 : 1) : op.t === 'f' ? 6000 : op.t === 'tx' ? 300 + 40 * (op.text || '').length : 400;
+  R.opCost = (op) => op.t === 's' ? R.unitCount(op) * (op.sym || 1) * (op.mirror ? 2 : 1) * (op.tool === 'glow' || op.tool === 'spark' || op.tool === 'spray' ? 3 : op.tool === 'dual' || op.tool === 'beads' || op.tool === 'electric' ? 2 : 1) : op.t === 'f' ? 6000 : op.t === 'tx' ? 300 + 40 * (op.text || '').length : 400;
   R.unitCount = (op) => op.t === 's' ? Math.max(1, op.pts.length - 1) : op.t === 'tx' ? Math.max(1, (op.text || '').length) : 1;
 
   function copiesFor(op) {
@@ -629,6 +646,20 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     return out;
   }
 
+
+  /* ---------- neon brush pack: deterministic per segment, so Bloom and exports replay identically ---------- */
+  const idHash = new Map();
+  function rs(op, u, k) {
+    let h0 = idHash.get(op.id); if (h0 === undefined) { h0 = 2166136261; const s = String(op.id); for (let i = 0; i < s.length; i++) h0 = Math.imul(h0 ^ s.charCodeAt(i), 16777619) >>> 0; if (idHash.size > 3000) idHash.clear(); idHash.set(op.id, h0); }
+    let h = (h0 + Math.imul(u + 1, 374761393) + Math.imul(k + 1, 668265263)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296;
+  }
+  function star4(ctx, x, y, r, c) {
+    ctx.fillStyle = c; ctx.beginPath(); const q = r * .2;
+    ctx.moveTo(x, y - r); ctx.lineTo(x + q, y - q); ctx.lineTo(x + r, y); ctx.lineTo(x + q, y + q); ctx.lineTo(x, y + r); ctx.lineTo(x - q, y + q); ctx.lineTo(x - r, y); ctx.lineTo(x - q, y - q); ctx.closePath(); ctx.fill();
+  }
+  function dot(ctx, x, y, r, c, al) { ctx.globalAlpha = al; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+
   function drawSeg(ctx, op, u) {
     const P = op.pts;
     const a = P.length === 1 ? P[0] : P[u], b = P.length === 1 ? P[0] : P[u + 1];
@@ -637,7 +668,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     const col = segColor(op, b);
     const bx = a === b ? b[0] + 0.01 : b[0];
     const copies = copiesFor(op);
-    const hl = op.tool === 'dual' ? mix(col, '#ffffff', .6) : op.tool === 'glow' ? mix(col, '#ffffff', .82) : col;
+    const hl = op.tool === 'dual' ? mix(col, '#ffffff', .6) : (op.tool === 'glow' || op.tool === 'electric') ? mix(col, '#ffffff', .85) : (op.tool === 'spark' || op.tool === 'beads') ? mix(col, '#ffffff', .7) : col;
     for (const [ang, mir] of copies) {
       const tf = ang !== 0 || mir;
       if (tf) { ctx.save(); ctx.rotate(ang); if (mir) ctx.scale(1, -1); }
@@ -661,6 +692,48 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
         if (first) stamp(ctx, a[0], a[1], rad, col, al);
         if (P.length === 1 || Math.floor(b[3] / st) > Math.floor(a[3] / st)) stamp(ctx, b[0], b[1], rad, col, al);
         line(w, col); hiline(w * .36, hl, w * .6);
+      } else if (op.tool === 'spark') {
+        line(w * .5, col); hiline(w * .18, hl, w * .35);
+        const rad = w * 2.4 + 4, st = rad * .45, al = Math.min(.3, .04 * st / d0);
+        if (first) stamp(ctx, a[0], a[1], rad, col, al);
+        if (P.length === 1 || Math.floor(b[3] / st) > Math.floor(a[3] / st)) stamp(ctx, b[0], b[1], rad, col, al);
+        const dx = bx - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+        const cnt = Math.min(3, Math.floor(len / (w * 3 + 6)) + (rs(op, u, 0) < .2 ? 1 : 0));
+        for (let i = 0; i < cnt; i++) {
+          const t = rs(op, u, 1 + i * 4), off = (rs(op, u, 2 + i * 4) - .5) * (w * 3.6 + 6), r = w * (.16 + rs(op, u, 3 + i * 4) * .34) + .8;
+          const px = a[0] + dx * t + nx * off, py = a[1] + dy * t + ny * off;
+          stamp(ctx, px, py, r * 4, col, .45);
+          if (rs(op, u, 4 + i * 4) < .4) star4(ctx, px, py, r * 2.2, '#ffffff'); else dot(ctx, px, py, r * .8, hl, .95);
+        }
+      } else if (op.tool === 'spray') {
+        const rad = w * 2.4 + 4, st = rad * .5, al = Math.min(.12, .02 * st / d0);
+        if (first) stamp(ctx, a[0], a[1], rad * 1.3, col, al);
+        if (P.length === 1 || Math.floor(b[3] / st) > Math.floor(a[3] / st)) stamp(ctx, b[0], b[1], rad * 1.3, col, al);
+        const dx = bx - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), cnt = Math.min(44, Math.floor(len * .9 + 4));
+        for (let i = 0; i < cnt; i++) {
+          const t = rs(op, u, i * 4), ang = rs(op, u, i * 4 + 1) * TAU, rr = rad * Math.sqrt(rs(op, u, i * 4 + 2)), v = rs(op, u, i * 4 + 3);
+          dot(ctx, a[0] + dx * t + Math.cos(ang) * rr, a[1] + dy * t + Math.sin(ang) * rr, .5 + v * 1.2 * Math.max(.7, w / 10), v < .1 ? hl : col, .3 + v * .55);
+        }
+      } else if (op.tool === 'beads') {
+        const step = Math.max(7, w * 2.5 + 5), r = Math.max(2, w * .62);
+        const bead = (x, y) => { stamp(ctx, x, y, r * 3.4, col, .55); dot(ctx, x, y, r, col, 1); dot(ctx, x - r * .2, y - r * .2, r * .5, hl, .95); };
+        if (P.length === 1) bead(b[0], b[1]);
+        else {
+          if (first) bead(a[0], a[1]);
+          const k0 = Math.floor(a[3] / step) + 1, k1 = Math.floor(b[3] / step), span = b[3] - a[3];
+          if (span > 0) for (let k = k0; k <= k1; k++) { const t = (k * step - a[3]) / span; bead(a[0] + (bx - a[0]) * t, a[1] + (b[1] - a[1]) * t); }
+        }
+      } else if (op.tool === 'electric') {
+        const dx = bx - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, amp = w * 1.25 + 1.5;
+        const ja = P.length === 1 ? 0 : (rs(op, u, 100) - .5) * 2 * amp, jb = P.length === 1 ? 0 : (rs(op, u + 1, 100) - .5) * 2 * amp;
+        const pts = [[a[0] + nx * ja, a[1] + ny * ja], [bx + nx * jb, b[1] + ny * jb]];
+        const bolt = (w2, c, al) => { ctx.globalAlpha = al; ctx.strokeStyle = c; ctx.lineWidth = Math.max(.5, w2); ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]); ctx.stroke(); ctx.globalAlpha = 1; };
+        bolt(w * 1.5, col, .15); bolt(w * .42, col, .95); bolt(w * .2, hl, 1);
+        if (rs(op, u, 9) < .1 && len > 3) {
+          const ang = Math.atan2(dy, dx) + (rs(op, u, 10) < .5 ? -1 : 1) * (.5 + rs(op, u, 11) * .7), fl = w * (2.5 + rs(op, u, 12) * 5) + 8, m = pts[1];
+          const mx = m[0] + Math.cos(ang) * fl * .5 + nx * (rs(op, u, 13) - .5) * amp * 2, my = m[1] + Math.sin(ang) * fl * .5 + ny * (rs(op, u, 13) - .5) * amp * 2;
+          ctx.globalAlpha = .85; ctx.strokeStyle = col; ctx.lineWidth = Math.max(.5, w * .4); ctx.beginPath(); ctx.moveTo(m[0], m[1]); ctx.lineTo(mx, my); ctx.lineTo(m[0] + Math.cos(ang) * fl, m[1] + Math.sin(ang) * fl); ctx.stroke(); ctx.globalAlpha = 1;
+        }
       } else { // glow
         const rad = w * 3.4 + 5, st = rad * .3, al = Math.min(.4, .045 * st / d0);
         if (first) stamp(ctx, a[0], a[1], rad, col, al);
@@ -1495,7 +1568,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   const BC = GR.beatColor = { on: false };
   GR.beat.onBeat = function () {
     if (!BC.on || !GR.ui) return;
-    if (!['pencil', 'dual', 'glow'].includes(st.tool) || (GR.live && GR.live.shape)) return;
+    if (!['pencil', 'dual', 'glow', 'spark', 'spray', 'beads', 'electric'].includes(st.tool) || (GR.live && GR.live.shape)) return;
     let [h, s, l] = GR.rgb2hsl(...GR.hex2rgb(st.color));
     if (s < 40) s = 100; l = clamp(l, 52, 66);
     GR.ui.setColor(GR.hsl2hex(h + 47, Math.max(s, 90), l), true);
@@ -1935,6 +2008,11 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     mirror: '<path d="M12 3v18" stroke-dasharray="2 3"/><path d="M9 7 4 12l5 5V7z"/><path d="m15 7 5 5-5 5V7z"/>',
     pencil: '<path d="m4 20 1-5L16 4l4 4L9 19l-5 1z"/><path d="m14 6 4 4"/>',
     dual: '<path d="M5 19 17 7"/><path d="M8 21 20 9"/><path d="M3 17 15 5" opacity=".5"/>',
+    spark: '<path d="M5 19 15 9"/><path d="M18 3v5M15.5 5.5h5"/><path d="M8 4v3M6.5 5.5h3"/><path d="M19 14v3M17.5 15.5h3"/>',
+    spray: '<circle cx="6" cy="15" r="1.1"/><circle cx="10" cy="10" r="1.1"/><circle cx="14" cy="15" r="1.1"/><circle cx="18" cy="9" r="1.1"/><circle cx="9" cy="18" r="1.1"/><circle cx="15" cy="5" r="1.1"/><circle cx="18" cy="18" r="1.1"/><circle cx="5" cy="7" r="1.1"/>',
+    beads: '<circle cx="5" cy="17" r="2"/><circle cx="10" cy="11" r="2"/><circle cx="16" cy="13" r="2"/><circle cx="20" cy="6" r="2"/>',
+    electric: '<path d="M13 2 5 13h6l-1 9 8-12h-6z"/>',
+    brush: '<path d="M18.4 3.6a2 2 0 0 1 2.8 2.8L12 15.6 8.4 12z"/><path d="M8 13c-2.5 0-4 1.6-4 4 0 1.6-.8 2.4-1.5 3 3.5.5 8-.5 8-4"/>',
     glow: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
     eraser: '<path d="m4 16 9-9 7 7-5 5H8z"/><path d="m9 11 7 7"/>',
     shape: '<path d="M3 19 9 7l6 12z"/><circle cx="17" cy="8" r="4"/>',
@@ -1959,10 +2037,14 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   document.querySelectorAll('[data-ico]').forEach(el => { el.innerHTML = svg(ICONS[el.dataset.ico] || ''); if (el.tagName === 'SPAN') el.style.display = 'contents'; });
 
   /* ---------- tools ---------- */
+  ui.BRUSHES = [['spark', 'Spark', 'Sparkle trail'], ['spray', 'Spray', 'Soft airbrush'], ['beads', 'Beads', 'Glowing dots'], ['electric', 'Electric', 'Lightning line']];
+  st.brush = st.brush || 'spark';
+  ui.syncBrushBtn = function () { const b = ui.BRUSHES.find(x => x[0] === st.brush) || ui.BRUSHES[0]; const bt = $('btnBrush'); if (!bt) return; bt.querySelector('.bico').innerHTML = svg(ICONS[b[0]]); $('brushLbl').textContent = b[1]; };
   ui.setTool = function (t) {
     if ((st.tool === 'shape' || st.tool === 'text' || st.tool === 'select') && t !== st.tool && GR.live) GR.live.commit();
     st.tool = t; st.barHidden = false;
-    document.querySelectorAll('#toolGrp .tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+    document.querySelectorAll('#toolGrp .tool').forEach(b => b.classList.toggle('on', b.dataset.tool === t || (b.dataset.tool === 'brush' && ui.BRUSHES.some(x => x[0] === t))));
+    if (ui.BRUSHES.some(x => x[0] === t)) { st.brush = t; ui.syncBrushBtn(); }
     syncBars(); R.dirty(); GR.emit('tool');
     if (t === 'fill' && !ui._fillHint) { ui._fillHint = 1; GR.toast('Fill: tap inside a closed outline. It uses your current color.', 3600); }
   };
@@ -1975,7 +2057,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   }
   ui.syncBars = syncBars;
   ui.dismissBar = () => { st.barHidden = true; syncBars(); };
-  document.querySelectorAll('#toolGrp .tool').forEach(b => b.onclick = () => { ui.closePops(); ui.setTool(b.dataset.tool); });
+  document.querySelectorAll('#toolGrp .tool').forEach(b => { if (b.dataset.tool !== 'brush') b.onclick = () => { ui.closePops(); ui.setTool(b.dataset.tool); }; });
 
   $('canvasAspectSelect').onchange = (e) => { st.aspect = e.target.value; R.dirty(); };
 
@@ -2070,8 +2152,8 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   ui.setSize = (v) => { sizeS.value = clamp(v, 2, 48); sizeS.oninput(); };
 
   /* ---------- popovers ---------- */
-  const pops = ['colorPop', 'bgPopover', 'audioPop', 'layerPop'];
-  const popBtns = ['btnWheel', 'btnBG', 'btnAudio', 'btnLayers', 'txtColor', 'shInk', 'shFill'];
+  const pops = ['colorPop', 'bgPopover', 'audioPop', 'layerPop', 'brushPop'];
+  const popBtns = ['btnWheel', 'btnBG', 'btnAudio', 'btnLayers', 'btnBrush', 'txtColor', 'shInk', 'shFill'];
   ui.closePops = () => { pops.forEach(id => $(id).classList.remove('on')); popBtns.forEach(id => $(id).classList.remove('on')); $('popScrim').classList.remove('on'); };
   // fit a popover above the dock (and above any open tool bar) with no scrolling: scale it down if the screen is short
   ui.fitPop = function (el) {
@@ -2088,7 +2170,30 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   $('popScrim').addEventListener('pointerdown', (e) => { e.preventDefault(); ui.closePops(); });
   window.addEventListener('resize', () => pops.forEach(id => { if ($(id).classList.contains('on')) ui.fitPop($(id)); }));
   pops.forEach(id => { const x = document.createElement('button'); x.className = 'xbtn'; x.setAttribute('aria-label', 'Close'); x.innerHTML = '&times;'; x.onclick = () => ui.closePops(); $(id).prepend(x); });
-  ['colDone', 'bgDone', 'audDone'].forEach(id => $(id).onclick = () => ui.closePops());
+  ['colDone', 'bgDone', 'audDone', 'brushDone'].forEach(id => $(id).onclick = () => ui.closePops());
+  /* neon brushes: one dock button, a popover with a live preview of each */
+  function paintBrushPreviews() {
+    document.querySelectorAll('#brushList canvas').forEach((c) => {
+      const x = c.getContext('2d'), k = c.dataset.k; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
+      x.setTransform(2, 0, 0, 2, c.width / 2, c.height / 2);
+      const pts = []; let cum = 0, px = 0, py = 0;
+      for (let i = 0; i <= 40; i++) { const t = i / 40, X = -52 + 104 * t, Y = Math.sin(t * Math.PI * 2) * 11; if (i) cum += Math.hypot(X - px, Y - py); pts.push([X, Y, 1, cum]); px = X; py = Y; }
+      R.drawOp(x, { t: 's', id: 'preview-' + k, tool: k, size: 8, color: st.color, rainbow: st.rainbow, h0: 200, sym: 1, mirror: false, pts });
+    });
+  }
+  const bl = $('brushList');
+  ui.BRUSHES.forEach(([k, n, d]) => {
+    const b = document.createElement('button'); b.className = 'brushopt'; b.dataset.k = k; b.setAttribute('aria-label', n);
+    b.innerHTML = '<canvas width="240" height="80" data-k="' + k + '"></canvas><b>' + n + '</b><small>' + d + '</small>';
+    b.onclick = () => { ui.setTool(k); ui.closePops(); GR.toast(n + ' brush. Just draw.', 1600); };
+    bl.appendChild(b);
+  });
+  $('btnBrush').onclick = () => {
+    if (!ui.BRUSHES.some(x => x[0] === st.tool)) { ui.setTool(st.brush || 'spark'); openPop('brushPop', 'btnBrush'); }
+    else togglePop('brushPop', 'btnBrush');
+    if ($('brushPop').classList.contains('on')) { document.querySelectorAll('#brushList .brushopt').forEach(x => x.classList.toggle('on', x.dataset.k === st.tool)); paintBrushPreviews(); }
+  };
+  ui.syncBrushBtn();
   ui.openColor = function (target, btn) {
     if ($('colorPop').classList.contains('on') && colTarget === target) return ui.closePops();
     colTarget = target; $('colTitle').textContent = target === 'fill' ? 'Shape fill color' : (st.tool === 'text' ? 'Text color' : 'Color');
