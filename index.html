@@ -268,7 +268,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
 
 #looksList{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;max-height:min(50vh,360px);overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-right:2px}
 .lookopt canvas{height:auto!important;aspect-ratio:240/130}
-@media (max-width:900px){#btnLooks{padding:0 10px}#btnLooks .lk{display:none}}
+@media (max-width:900px){#btnLooks{padding:0 10px}#btnLooks .lk{display:none}#btnBG{padding:0 10px}#btnBG .bgl{display:none}#btnLayers small,#btnBloom small{display:none}}
 @media (max-width:780px){#btnLayers small,#btnBloom small{display:none}}
 #frameList{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .frameopt{display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 2px 4px;border-radius:12px;background:rgba(255,255,255,.05);border:1.5px solid transparent;color:var(--ink);min-width:0}
@@ -392,7 +392,8 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
       <div id="palChips"></div>
       <button class="btn wide" id="btnLayers" aria-label="Layers" title="Layers"><span data-ico="layers"></span>Layers <small id="layerLbl">Middle</small></button>
       <button class="btn wide" id="btnLooks" aria-label="Looks" title="One-tap looks"><span data-ico="looks"></span><span class="lk">Looks</span></button>
-      <button class="btn wide" id="btnBG" aria-label="Background"><span data-ico="bg"></span>BG</button>
+      <button class="btn wide" id="btnBG" aria-label="Background"><span data-ico="bg"></span><span class="bgl">BG</span></button>
+      <button class="btn tog" id="btnOverlay" aria-label="Tracing overlay" title="Tracing overlay" data-ico="overlay"></button>
       <button class="btn" id="btnAudio" aria-label="Audio and motion" title="Audio and motion" data-ico="audio"></button>
     </div>
   </div>
@@ -430,6 +431,16 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
     <button class="pill main" id="brushDone" style="width:100%;margin-top:6px">Done</button>
   </div>
 
+  <div id="overlayPop" class="pop" role="dialog" aria-label="Tracing overlay" style="width:320px">
+    <h4>Tracing overlay</h4>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><span class="file">Pick image<input type="file" id="overlayFile" accept="image/*"></span><button class="chip" id="ovToggle" aria-pressed="true">Hide</button><button class="chip" id="overlayClear" style="color:#ff8a8a;border-color:#ff8a8a">Remove overlay</button></div>
+    <p class="note" id="ovState">No overlay yet.</p>
+    <h4>Opacity</h4>
+    <input type="range" id="overlayOp" min="5" max="100" value="40" aria-label="Overlay opacity">
+    <p class="note">A reference for tracing. It sits behind your drawing and never appears in exports.</p>
+    <button class="pill main" id="ovDone" style="width:100%;margin-top:6px">Done</button>
+  </div>
+
   <div id="layerPop" class="pop" role="dialog" aria-label="Layers">
     <h4>Layers</h4>
     <div id="layerList"></div>
@@ -459,10 +470,6 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p class="note">An LED panel that dances when music or the mic is on.</p>
         <h4>Export</h4>
         <div class="row"><button class="chip" id="transTog" aria-pressed="false">Transparent export</button></div>
-        <h4>Tracing overlay</h4>
-        <div class="row"><span class="file">Pick image<input type="file" id="overlayFile"></span><button class="chip" id="overlayClear">Remove</button></div>
-        <input type="range" id="overlayOp" min="5" max="100" value="40" aria-label="Overlay opacity" style="margin-top:6px">
-        <p class="note">The overlay is a reference for tracing. It never appears in exports.</p>
       </div>
     </div>
     <button class="pill main donebtn" id="bgDone">Done</button>
@@ -578,7 +585,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button> · <button class="linkbtn" id="penCheck">Pen check</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 15:55 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 20:00 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -604,7 +611,7 @@ GR.state = {
   transparent: false,
   bloomSpeed: 0.25,
   focus: false,
-  overlay: null, overlayOpacity: 0.4,
+  overlay: null, overlayOn: true, overlayOpacity: 0.4,
   shapeType: 'circle', shapeFillOn: false,
 };
 
@@ -1150,7 +1157,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   R.drawScene = function (ctx, o) {
     ctx.save();
     if (!o.transparent) R.drawBG(ctx, o.w, o.h, GR.state.bg);
-    if (o.overlay && GR.state.overlay) {
+    if (o.overlay && GR.state.overlay && GR.state.overlayOn !== false) {
       const im = GR.state.overlay, sc = Math.min(R.VW / im.width, R.VH / im.height);
       ctx.globalAlpha = GR.state.overlayOpacity; ctx.drawImage(im, -im.width * sc / 2, -im.height * sc / 2, im.width * sc, im.height * sc); ctx.globalAlpha = 1;
     }
@@ -2867,6 +2874,7 @@ GR.LOOKS = [
     shape: '<path d="M3 19 9 7l6 12z"/><circle cx="17" cy="8" r="4"/>',
     fill: '<path d="m5 11 6-6 8 8-6 6z"/><path d="M19 16c1 1.4 2 2.5 2 3.7a2 2 0 0 1-4 0c0-1.2 1-2.3 2-3.7z"/>',
     bloom: '<circle cx="12" cy="12" r="2"/><path d="M12 4c2 2 2 5 0 8-2-3-2-6 0-8zM20 12c-2 2-5 2-8 0 3-2 6-2 8 0zM12 20c-2-2-2-5 0-8 2 3 2 6 0 8zM4 12c2-2 5-2 8 0-3 2-6 2-8 0z"/>',
+    overlay: '<rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2"/>',
     bg: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/>',
     audio: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>',
     select: '<path d="M6 3.5l12 8.2-5.4 1.2 3 5.6-2.4 1.3-3-5.6L6 18z"/>',
@@ -3033,8 +3041,8 @@ GR.LOOKS = [
   ui.setSize = (v) => { sizeS.value = clamp(v, 2, 48); sizeS.oninput(); };
 
   /* ---------- popovers ---------- */
-  const pops = ['colorPop', 'bgPopover', 'audioPop', 'layerPop', 'brushPop', 'looksPop'];
-  const popBtns = ['btnWheel', 'btnBG', 'btnAudio', 'btnLayers', 'btnBrush', 'btnLooks', 'txtColor', 'shInk', 'shFill'];
+  const pops = ['colorPop', 'bgPopover', 'audioPop', 'layerPop', 'brushPop', 'looksPop', 'overlayPop'];
+  const popBtns = ['btnWheel', 'btnBG', 'btnOverlay', 'btnAudio', 'btnLayers', 'btnBrush', 'btnLooks', 'txtColor', 'shInk', 'shFill'];
   ui.closePops = () => { pops.forEach(id => $(id).classList.remove('on')); popBtns.forEach(id => $(id).classList.remove('on')); $('popScrim').classList.remove('on'); };
   // fit a popover above the dock (and above any open tool bar) with no scrolling: scale it down if the screen is short
   ui.fitPop = function (el) {
@@ -3051,7 +3059,7 @@ GR.LOOKS = [
   $('popScrim').addEventListener('pointerdown', (e) => { e.preventDefault(); ui.closePops(); });
   window.addEventListener('resize', () => pops.forEach(id => { if ($(id).classList.contains('on')) ui.fitPop($(id)); }));
   pops.forEach(id => { const x = document.createElement('button'); x.className = 'xbtn'; x.setAttribute('aria-label', 'Close'); x.innerHTML = '&times;'; x.onclick = () => ui.closePops(); $(id).prepend(x); });
-  ['colDone', 'bgDone', 'audDone', 'brushDone', 'looksDone'].forEach(id => $(id).onclick = () => ui.closePops());
+  ['colDone', 'bgDone', 'audDone', 'brushDone', 'looksDone', 'ovDone'].forEach(id => $(id).onclick = () => ui.closePops());
   /* neon brushes: one dock button, a popover with a live preview of each */
   function paintBrushPreviews() {
     document.querySelectorAll('#brushList canvas').forEach((c) => {
@@ -3224,11 +3232,32 @@ GR.LOOKS = [
   ui.syncEq = syncEq;
   $('transTog').onclick = () => { st.transparent = !st.transparent; syncTrans(); };
   function syncTrans() { $('transTog').classList.toggle('on', st.transparent); $('transTog').setAttribute('aria-pressed', st.transparent); }
-  $('overlayFile').onchange = (e) => {
-    const f = e.target.files[0]; if (!f) return; const im = new Image(); im.onload = () => { st.overlay = im; R.dirty(); GR.toast('Tracing overlay on'); }; im.onerror = () => GR.toast('That file isn\u2019t an image'); im.src = URL.createObjectURL(f); e.target.value = '';
+  /* tracing overlay: dock button + its own panel */
+  let ovUrl = null;
+  function syncOverlay() {
+    const has = !!st.overlay, on = has && st.overlayOn !== false;
+    $('btnOverlay').classList.toggle('on', on); $('btnOverlay').setAttribute('aria-pressed', String(on));
+    $('ovToggle').textContent = on ? 'Hide' : 'Show'; $('ovToggle').disabled = !has; $('overlayClear').disabled = !has;
+    $('ovToggle').setAttribute('aria-pressed', String(on));
+    $('ovState').textContent = !has ? 'No overlay yet.' : on ? 'Overlay is showing behind your drawing.' : 'Overlay is hidden.';
+    $('overlayOp').value = Math.round((st.overlayOpacity == null ? .4 : st.overlayOpacity) * 100);
+  }
+  ui.syncOverlay = syncOverlay;
+  ui.removeOverlay = function () {
+    st.overlay = null; st.overlayOn = true; if (ovUrl) { try { URL.revokeObjectURL(ovUrl); } catch (e) {} ovUrl = null; }
+    R.dirty(); syncOverlay();
   };
-  $('overlayClear').onclick = () => { st.overlay = null; R.dirty(); };
+  $('btnOverlay').onclick = () => { togglePop('overlayPop', 'btnOverlay'); if ($('overlayPop').classList.contains('on')) { syncOverlay(); ui.fitPop($('overlayPop')); } };
+  $('overlayFile').onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return; const im = new Image(), url = URL.createObjectURL(f);
+    im.onload = () => { if (ovUrl) { try { URL.revokeObjectURL(ovUrl); } catch (x) {} } ovUrl = url; st.overlay = im; st.overlayOn = true; R.dirty(); syncOverlay(); GR.toast('Tracing overlay on'); };
+    im.onerror = () => { try { URL.revokeObjectURL(url); } catch (x) {} GR.toast('That file isn\u2019t an image'); };
+    im.src = url; e.target.value = '';
+  };
+  $('overlayClear').onclick = () => { ui.removeOverlay(); GR.toast('Overlay removed'); };
+  $('ovToggle').onclick = () => { st.overlayOn = st.overlayOn === false; R.dirty(); syncOverlay(); };
   $('overlayOp').oninput = (e) => { st.overlayOpacity = e.target.value / 100; R.dirty(); };
+  syncOverlay();
 
   /* ---------- audio popover ---------- */
   GR.audio.PACKS.forEach(([k, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.k = k; b.textContent = n; b.onclick = () => { GR.audio.pack = k; GR.audio.ensure(); markPacks(); if (k !== 'off') GR.audio.play(4, .6, 0); }; $('packChips').appendChild(b); });
@@ -3278,7 +3307,7 @@ GR.LOOKS = [
   $('btnClear').onclick = () => {
     const B = GR.bloom;
     if (B && B.active) B.stop();   // leave Bloom first so the clear shows
-    if (!H.ops.length && !(GR.live && GR.live.shape)) { GR.toast('Canvas is already clear'); return; }
+    if (!H.ops.length && !(GR.live && GR.live.shape)) { if (st.overlay) { ui.removeOverlay(); GR.toast('Overlay removed'); } else GR.toast('Canvas is already clear'); return; }
     ui.closePops(); H.clear(); GR.audio.chime('fill'); GR.toast('Cleared. Tap Undo to bring it back.', 2800);
   };
   $('btnExport').onclick = () => { ui.closePops(); GR.audio.ensure(); GR.exp.png(); };
