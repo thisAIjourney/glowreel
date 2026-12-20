@@ -454,6 +454,9 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <h4>Frame</h4>
         <div id="frameList"></div>
         <div class="row" style="margin-top:8px"><button class="chip" id="frameTint" aria-pressed="false">Use my color</button></div>
+        <h4>Live equalizer</h4>
+        <div class="row" id="eqChips" style="flex-wrap:wrap;gap:6px"></div>
+        <p class="note">An LED panel that dances when music or the mic is on.</p>
         <h4>Export</h4>
         <div class="row"><button class="chip" id="transTog" aria-pressed="false">Transparent export</button></div>
         <h4>Tracing overlay</h4>
@@ -574,7 +577,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 04:21 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 14:53 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -1151,6 +1154,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (o.fx && GR.beat) GR.beat.drawArt(ctx, L.cv, R.S);
     if (GR.live && GR.live.draw) GR.live.draw(ctx, o);  // live shape (no handles in exports)
     if (GR.bloom && GR.bloom.active) GR.bloom.drawHead(ctx);
+    if (GR.eq && GR.state.eq) GR.eq.draw(ctx, o.overlay ? (R.frameRect() || o).w : o.w, o.overlay ? (R.frameRect() || o).h : o.h);
     if (GR.frames && GR.state.frame) { const fr = o.overlay ? R.frameRect() : null; GR.frames.draw(ctx, fr ? fr.w : o.w, fr ? fr.h : o.h); }
     ctx.restore();
   };
@@ -2092,7 +2096,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (tmp) H.ops.push(tmp);
     try { return {
       id: id || GR.uid(), name: name || 'Untitled', ts: Date.now(), thumb: thumb(),
-      bg: { ...st.bg }, frame: st.frame ? { ...st.frame } : null, transparent: st.transparent, aspect: st.aspect, layers: JSON.stringify(GR.layers), layer: st.layer,
+      bg: { ...st.bg }, frame: st.frame ? { ...st.frame } : null, eq: st.eq || null, transparent: st.transparent, aspect: st.aspect, layers: JSON.stringify(GR.layers), layer: st.layer,
       bloom: { speed: st.bloomSpeed, segments: H.bloomOps().reduce((n, o) => n + R.unitCount(o), 0) },
       ops: H.serialize(), extra: S.extras(),
     }; } finally { if (tmp) H.ops.pop(); }
@@ -2100,7 +2104,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   S.apply = function (rec) {
     if (GR.live && GR.live.shape) GR.live.cancel();
     const st = GR.state;
-    st.bg = { color: rec.bg.color, pattern: rec.bg.pattern }; st.transparent = !!rec.transparent; st.frame = GR.frames ? GR.frames.clean(rec.frame) : null;
+    st.bg = { color: rec.bg.color, pattern: rec.bg.pattern }; st.transparent = !!rec.transparent; st.frame = GR.frames ? GR.frames.clean(rec.frame) : null; st.eq = GR.eq ? GR.eq.clean(rec.eq) : null;
     if (rec.bloom && rec.bloom.speed) GR.bloom.setSpeed(rec.bloom.speed);
     let ops = []; try { ops = typeof rec.ops === 'string' ? JSON.parse(rec.ops) : rec.ops; } catch (e) { ops = []; }
     let layers = null; try { layers = rec.layers ? JSON.parse(rec.layers) : null; } catch (e) {}
@@ -2185,14 +2189,45 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
           stroke('pencil', '#ffffff', 2.5, curve(60, t => { const a = t * 1.2, r = 30 + 330 * t; return [Math.cos(a) * r, Math.sin(a) * r]; }), 12, false),
         ];
       } },
+    { id: 'p-eq', name: 'Neon Equalizer', mode: 'draw', sym: 1, mirror: false, bg: { color: '#070816', pattern: 'gradient' }, eq: 'spectrum',
+      build() {
+        return [
+          stroke('glow', '#3df5ff', 8, curve(80, t => { const a = t * GR.TAU; return [Math.cos(a) * 92, -215 + Math.sin(a) * 92]; }), 1, false),
+          stroke('dual', '#ff3dd8', 5, curve(80, t => { const a = t * GR.TAU; return [Math.cos(a) * 62, -215 + Math.sin(a) * 62]; }), 1, false),
+          stroke('pencil', '#ffffff', 3, curve(60, t => { const a = t * GR.TAU; return [Math.cos(a) * 34, -215 + Math.sin(a) * 34]; }), 1, false),
+        ];
+      } },
+    { id: 'p-sun', name: 'Synthwave Sun', mode: 'draw', sym: 1, mirror: false, bg: { color: '#120726', pattern: 'gradient' },
+      build() {
+        const out = [], hz = 70;
+        for (let k = 0; k < 9; k++) {
+          const y = hz - 14 - k * 21, r = 190, half = Math.sqrt(Math.max(0, r * r - Math.pow(hz - y, 2))), c = k < 3 ? '#ffd84d' : k < 6 ? '#ff7a3d' : '#ff3dd8';
+          if (half > 8) out.push(stroke('glow', c, 10 - k * .6, curve(24, t => [-half + 2 * half * t, y]), 1, false));
+        }
+        out.push(stroke('glow', '#3df5ff', 6, curve(30, t => [-340 + 680 * t, hz]), 1, false));
+        for (let i = 1; i <= 6; i++) { const y = hz + 8 + i * i * 9; out.push(stroke('glow', '#8a5cff', 4, curve(24, t => [-340 + 680 * t, y]), 1, false)); }
+        for (let i = -6; i <= 6; i++) out.push(stroke('glow', '#8a5cff', 4, curve(20, t => [i * 8 * (1 - t) + i * 62 * t, hz + 8 + t * 330]), 1, false));
+        return out;
+      } },
+    { id: 'p-heart', name: 'Neon Heart', mode: 'draw', sym: 1, mirror: false, bg: { color: '#14060f', pattern: 'stars' },
+      build() {
+        const heart = (s) => curve(110, t => { const a = t * GR.TAU; return [s * 16 * Math.pow(Math.sin(a), 3), -s * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) + 10]; });
+        return [
+          stroke('glow', '#ff3d7a', 10, heart(13), 1, false),
+          stroke('dual', '#ff3dd8', 6, heart(9.5), 1, false),
+          stroke('glow', '#ffd1dc', 4, heart(6), 1, false),
+          stroke('pencil', '#ffffff', 2.5, heart(3), 1, false),
+        ];
+      } },
     { id: 'p-blank', name: 'Blank Midnight', mode: 'draw', sym: 1, mirror: false, bg: { color: '#0b1030', pattern: 'dots' }, build() { return []; } },
   ];
-  S.presetRec = function (p) { return { id: p.id, name: p.name, bg: p.bg, transparent: false, ops: JSON.stringify(p.build()) }; };
+  S.presetRec = function (p) { return { id: p.id, name: p.name, bg: p.bg, eq: p.eq || null, transparent: false, ops: JSON.stringify(p.build()) }; };
   S.presetThumb = function (p) {
     const c = document.createElement('canvas'); c.width = c.height = 240; const x = c.getContext('2d');
     x.setTransform(240 / 760, 0, 0, 240 / 760, 120, 120);
     R.drawBG(x, 760, 760, p.bg);
     for (const op of p.build()) { if (op.t === 's') R.drawOp(x, op); }
+    if (p.eq && GR.eq) GR.eq.draw(x, 760, 760, p.eq, true);
     try { return c.toDataURL('image/jpeg', .72); } catch (e) { return ''; }
   };
 })();
@@ -2664,6 +2699,59 @@ GR.LOOKS = [
 </script>
 <script>
 'use strict';
+/* Live equalizer panel: an LED-style spectrum drawn over the art. It sits still with a pretty resting shape and comes alive when music or the mic is playing.
+   Like frames, it is not a stroke: it can't be erased, it shows in exports and reels, and it never changes your drawing. */
+(function () {
+  const E = GR.eq = {}, N = 16, ROWS = 14, TAU = Math.PI * 2;
+  E.SCHEMES = [['spectrum', 'Spectrum'], ['level', 'Level'], ['mine', 'My color']];
+  E.clean = (x) => (typeof x === 'string' && E.SCHEMES.some(s => s[0] === x)) ? x : null;
+  E.set = (s) => { GR.state.eq = E.clean(s); GR.R.dirty(); GR.store && GR.store.scheduleAuto(); GR.emit && GR.emit('eq'); };
+  const idle = []; for (let i = 0; i < N; i++) idle.push(.2 + .5 * Math.abs(Math.sin(i * .62 + .9)) * (1 - i * .018));
+  const cur = new Array(N).fill(0).map((_, i) => idle[i]), peak = cur.slice(), pk = new Array(N).fill(0); let last = 0;
+  const hsl = (h, l, a) => `hsla(${((h % 360) + 360) % 360},100%,${l}%,${a})`;
+  function hueAt(scheme, i, r) {   // r = 0 (bottom row) .. 1 (top row)
+    if (scheme === 'level') { const k = r < .45 ? 185 - (r / .45) * 65 : r < .75 ? 120 - ((r - .45) / .3) * 65 : 55 - ((r - .75) / .25) * 80; return k; }
+    return 170 + i * 21;
+  }
+  E.draw = function (ctx, w, h, scheme, still) {
+    scheme = scheme || GR.state.eq; if (!scheme) return;
+    const A = GR.audio, live = !still && !!(A && (A.musicPlaying() || A.micOn)), now = performance.now(), dt = Math.min(.1, (now - last) / 1000 || .016); last = now;
+    let moving = live;
+    for (let i = 0; i < N; i++) {
+      let t = idle[i];
+      if (live) { const m = GR.beat.meter[i] || 0; t = Math.min(1, m * (1.5 + i * .05)); t = Math.pow(t, .85); }
+      if (still) { cur[i] = idle[i]; peak[i] = idle[i]; continue; }
+      const k = t > cur[i] ? 1 - Math.pow(.0005, dt) : 1 - Math.pow(.08, dt);
+      cur[i] += (t - cur[i]) * k; if (Math.abs(t - cur[i]) > .004) moving = true;
+      if (cur[i] >= peak[i]) { peak[i] = cur[i]; pk[i] = .35; } else { pk[i] -= dt; if (pk[i] < 0) peak[i] = Math.max(cur[i], peak[i] - dt * .7); if (peak[i] > cur[i] + .004) moving = true; }
+    }
+    const pw = w * .8, ph = h * .44, x0 = -pw / 2, base = h * .3, pitch = pw / N, bw = pitch * .74, rowH = ph / ROWS, sh = rowH * .72;
+    ctx.save();
+    const mine = GR.state.color || '#3df5ff';
+    for (let i = 0; i < N; i++) {
+      const lit = Math.round(cur[i] * ROWS), pr = Math.min(ROWS - 1, Math.round(peak[i] * ROWS));
+      for (let r = 0; r < ROWS; r++) {
+        const x = x0 + i * pitch + (pitch - bw) / 2, y = base - (r + 1) * rowH + (rowH - sh) / 2, rr = r / (ROWS - 1);
+        const hue = hueAt(scheme, i, rr), on = r < lit, isPk = r === pr && pr >= lit;
+        let core, glow, dim;
+        if (scheme === 'mine') { core = mine; glow = mine; dim = 'rgba(255,255,255,.07)'; }
+        else { core = hsl(hue, 58, 1); glow = hsl(hue, 55, .15); dim = hsl(hue, 45, .09); }
+        if (on || isPk) {
+          ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = scheme === 'mine' ? .22 : 1; ctx.fillStyle = glow;
+          ctx.fillRect(x - bw * .14, y - sh * .16, bw * 1.28, sh * 1.32);
+          ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = isPk && !on ? .9 : 1; ctx.fillStyle = core;
+        } else { ctx.globalAlpha = 1; ctx.fillStyle = dim; }
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, bw, sh, sh * .28) : ctx.rect(x, y, bw, sh); ctx.fill();
+      }
+    }
+    ctx.restore();
+    if (moving) GR.R.dirty();
+  };
+})();
+
+</script>
+<script>
+'use strict';
 /* UI: icons, toolbars, popovers, wheels, gallery, help, focus mode. */
 (function () {
   const { $, state: st, R, H, clamp } = GR;
@@ -3018,6 +3106,15 @@ GR.LOOKS = [
     if (st.frame) { GR.frames.set(st.frame.id, on ? st.color : null); paintFrameTiles(); }
   };
   ui.paintFrameTiles = paintFrameTiles;
+  const eqBox = $('eqChips');
+  function syncEq() { eqBox.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.k === (st.eq || '')); b.setAttribute('aria-pressed', String(b.classList.contains('on'))); }); }
+  [['', 'Off']].concat(GR.eq.SCHEMES).forEach(([k, n]) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.dataset.k = k; b.textContent = n;
+    b.onclick = () => { GR.eq.set(k || null); syncEq(); if (k && !(GR.audio.musicPlaying() || GR.audio.micOn)) GR.toast('Add music or turn on the mic and it comes alive', 3200); };
+    eqBox.appendChild(b);
+  });
+  GR.on('eq', syncEq); syncEq(); GR.on('layout', syncEq);
+  ui.syncEq = syncEq;
   $('transTog').onclick = () => { st.transparent = !st.transparent; syncTrans(); };
   function syncTrans() { $('transTog').classList.toggle('on', st.transparent); $('transTog').setAttribute('aria-pressed', st.transparent); }
   $('overlayFile').onchange = (e) => {
@@ -3273,6 +3370,7 @@ GR.LOOKS = [
   if (window.ResizeObserver) new ResizeObserver(layout).observe($('bottomDock'));
 
   ui.syncAll = function () {
+    if (ui.syncEq) ui.syncEq();
     ui.setColor(st.color, true); ui.setSize(st.size);
     $('canvasAspectSelect').value = st.aspect; $('bgPrev').style.background = st.bg.color; $('bgHex').textContent = st.bg.color; bgWheel.set(st.bg.color); $('bgLight').value = Math.round(bgWheel.l);
     markPresets(); markPatterns(); if (ui.paintFrameTiles) ui.paintFrameTiles(); syncTrans(); markPacks(); markShapes(); ui.syncShapeBar(); syncBloom(); renderLayers(); fillTextBar();
@@ -3558,7 +3656,7 @@ GR.LOOKS = [
     return {
       id, name: String(r.name || 'Restored canvas').slice(0, 40), ts: Number(r.ts) || Date.now(),
       thumb: typeof r.thumb === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(r.thumb) ? r.thumb : '',
-      bg, frame: GR.frames ? GR.frames.clean(r.frame) : null, transparent: !!r.transparent, aspect: typeof r.aspect === 'string' ? r.aspect.slice(0, 8) : 'full',
+      bg, frame: GR.frames ? GR.frames.clean(r.frame) : null, eq: GR.eq ? GR.eq.clean(r.eq) : null, transparent: !!r.transparent, aspect: typeof r.aspect === 'string' ? r.aspect.slice(0, 8) : 'full',
       layers: typeof r.layers === 'string' ? r.layers : undefined, layer: Number.isFinite(r.layer) ? r.layer : 1,
       bloom: r.bloom && typeof r.bloom === 'object' ? { speed: Number(r.bloom.speed) || .25, segments: Number(r.bloom.segments) || 0 } : undefined,
       ops, extra: GR.store.cleanExtras(r.extra) || undefined,
