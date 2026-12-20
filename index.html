@@ -577,7 +577,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 15:01 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 15:04 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -1333,6 +1333,10 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
 
   function build() {
     B.list = H.bloomOps(); B.starts = []; let t = 0;
+    if (!B.list.length && GR.state.eq) {   // an equalizer-only canvas can still Bloom: a hidden, off-screen stroke gives it a timeline
+      const pts = []; for (let i = 0; i < 1500; i++) pts.push([9000 + i, 9000, 1, i]);
+      B.list = [{ t: 's', id: 'eq-virtual', tool: 'pencil', size: 1, color: '#000000', rainbow: false, h0: 0, sym: 1, mirror: false, pts }];
+    }
     for (const op of B.list) { B.starts.push(t); t += R.unitCount(op); }
     B.total = t;
     B.dur = GR.clamp(t / 500, 3, 15);   // seconds at 1x (0.25x default = 4x longer)
