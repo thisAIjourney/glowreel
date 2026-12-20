@@ -122,7 +122,13 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 .file{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 12px;border-radius:10px;border:1px dashed var(--cy);color:var(--cy);font-weight:700;cursor:pointer;position:relative;overflow:hidden}
 .file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
 .note{color:var(--mute);font-size:11px;margin:6px 0 0;line-height:1.35}
-#bgPopover{width:300px}
+#bgPopover{width:min(540px,calc(100vw - 16px))}
+#bgPopover .cols{gap:6px 22px}
+#bgPopover .cols>div{min-width:0}
+#bgPopover .cols>div:last-child>h4:first-child{padding-right:44px}
+#bgPopover .row,#bgPopover .chips{max-width:100%}
+#bgPopover input[type=range],#bgPopover .file{max-width:100%}
+#bgPopover .note{overflow-wrap:anywhere}
 #audioPop{width:300px}
 #colorPop{width:216px}
 
@@ -256,6 +262,11 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
 .brushopt.on{border-color:var(--cy);background:linear-gradient(180deg,rgba(61,245,255,.16),rgba(255,61,216,.12))}
 #btnBrush .bico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 
+#looksList{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;max-height:min(50vh,360px);overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-right:2px}
+.lookopt canvas{height:auto!important;aspect-ratio:240/130}
+@media (max-width:900px){#btnLooks{padding:0 10px}#btnLooks .lk{display:none}}
+@media (max-width:780px){#btnLayers small,#btnBloom small{display:none}}
+
 </style>
 </head>
 <body>
@@ -339,11 +350,12 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
     <div class="grp">
       <button class="colorbtn" id="btnWheel" aria-label="Choose color" title="Choose color. Used by brushes, text, shapes and Fill."><i id="swFront"></i></button>
       <select id="paletteSelect" aria-label="Palette">
-        <option value="neon">Neon</option><option value="pastel">Pastel</option><option value="sunset">Sunset</option><option value="ocean">Ocean</option><option value="mono">Mono</option><option value="rainbow">Rainbow</option><option value="christmas">Christmas</option><option value="usa">USA</option>
+        <option value="neon">Neon</option><option value="pastel">Pastel</option><option value="sunset">Sunset</option><option value="ocean">Ocean</option><option value="mono">Mono</option><option value="rainbow">Rainbow</option><option value="christmas">Christmas</option><option value="usa">USA</option><option value="valentine">Valentine</option>
       </select>
       <button class="btn wide" id="btnBloom" aria-label="Bloom rewind" title="Bloom rewind"><span data-ico="bloom"></span>Bloom <small id="bloomSpLbl">0.25x</small></button>
       <div id="palChips"></div>
       <button class="btn wide" id="btnLayers" aria-label="Layers" title="Layers"><span data-ico="layers"></span>Layers <small id="layerLbl">Middle</small></button>
+      <button class="btn wide" id="btnLooks" aria-label="Looks" title="One-tap looks"><span data-ico="looks"></span><span class="lk">Looks</span></button>
       <button class="btn wide" id="btnBG" aria-label="Background"><span data-ico="bg"></span>BG</button>
       <button class="btn" id="btnAudio" aria-label="Audio and motion" title="Audio and motion" data-ico="audio"></button>
     </div>
@@ -360,6 +372,14 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
     <h4>Palette</h4>
     <div class="chips" id="colPal"></div>
     <button class="pill main donebtn" id="colDone">Done</button>
+  </div>
+
+  <div id="looksPop" class="pop" role="dialog" aria-label="Looks" style="width:340px">
+    <h4>Looks</h4>
+    <div id="looksList"></div>
+    <div class="row" style="margin-top:10px"><button class="chip on" id="lookReel" aria-pressed="true">Also set a 30 sec repeating reel</button></div>
+    <p class="note">A look sets your palette, brush and background. It never touches your drawing.</p>
+    <button class="pill main" id="looksDone" style="width:100%;margin-top:6px">Done</button>
   </div>
 
   <div id="brushPop" class="pop" role="dialog" aria-label="Neon brushes" style="width:340px">
@@ -494,6 +514,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Select</b>: tap any shape, caption or closed outline you drew to move it, resize it (corner dots), rotate it (top dot), recolor it or delete it. Delete or Backspace also removes it.</p>
         <p><b>Layers</b> (Back, Middle, Front): hide, reorder or clear each one. Bloom reveals them in order.</p>
         <p><b>Shape</b>: drag to draw one, then drag its body to move, corner dots to resize, top dot to rotate. Tap any shape to select it again, and tap the trash to delete it. Use the Line and Fill swatches to color it.</p>
+        <p><b>Looks</b> are one-tap starting points: pick one and your palette, brush and background change to match. Your drawing stays as it is.</p>
         <p><b>Brushes</b> opens 14 neon brushes, including Spark, Spray, Beads, Electric, Comet, Snowfall, Stars, Hearts, Fireflies, Ribbon, Dashed, Flicker, Bubbles and Fireworks.</p>
         <p><b>Palettes</b> include a Christmas set (red, green, gold, white, ice blue, pink) and a USA set (red, white and blue shades).</p>
         <p><b>Fill</b> paints inside a closed outline you drew, using your current color. The background only changes in BG.</p></div>
@@ -504,7 +525,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Export</b> makes a PNG. Turn on Transparent export in BG for sticker-style PNGs.</p>
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
-        <p class="note" id="verNote">GlowReel build 2026-12-19 23:48 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-19 23:59 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -2142,6 +2163,24 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
 </script>
 <script>
 'use strict';
+/* Looks: one-tap starting points. Each sets palette, brush, size and background; the reel and beat options are layered on top. */
+GR.PALETTES.valentine = ['#ff2a6d', '#ff7ab8', '#ffffff', '#ff9ec4', '#d11a5b', '#ffd1e3'];
+GR.LOOKS = [
+  { id: 'xmas',    name: 'Christmas Lights', note: 'Glowing bulbs on a dark green night', palette: 'christmas', tool: 'beads',     size: 9,  bg: { color: '#04120a', pattern: 'solid' } },
+  { id: 'snow',    name: 'Snowfall Night',   note: 'Drifting flakes under the stars',    palette: 'christmas', tool: 'snow',      size: 12, bg: { color: '#0a1030', pattern: 'stars' }, color: 3 },
+  { id: 'july',    name: 'Fourth of July',   note: 'Red, white and blue fireworks',       palette: 'usa',       tool: 'fireworks', size: 6,  bg: { color: '#050a1e', pattern: 'stars' }, glow: true },
+  { id: 'night',   name: 'Neon Night',       note: 'Classic glow on a neon grid',         palette: 'neon',      tool: 'glow',      size: 10, bg: { color: '#000000', pattern: 'grid' }, glow: true, colors: true },
+  { id: 'sunset',  name: 'Sunset Comet',     note: 'Warm comets over a soft gradient',    palette: 'sunset',    tool: 'comet',     size: 12, bg: { color: '#1a0612', pattern: 'gradient' } },
+  { id: 'ocean',   name: 'Ocean Bubbles',    note: 'Glowing bubbles in deep water',       palette: 'ocean',     tool: 'bubbles',   size: 10, bg: { color: '#03101c', pattern: 'dots' } },
+  { id: 'love',    name: 'Be Mine',          note: 'A trail of glowing hearts',           palette: 'valentine', tool: 'hearts',    size: 10, bg: { color: '#14040c', pattern: 'solid' } },
+  { id: 'storm',   name: 'Electric Storm',   note: 'Crackling lightning on black',        palette: 'ocean',     tool: 'electric',  size: 6,  bg: { color: '#000000', pattern: 'solid' }, glow: true, colors: true },
+  { id: 'silk',    name: 'Pastel Silk',      note: 'Soft flowing ribbons',                palette: 'pastel',    tool: 'ribbon',    size: 9,  bg: { color: '#1a1426', pattern: 'gradient' } },
+  { id: 'fly',     name: 'Firefly Garden',   note: 'Little lights drifting in the dark',  palette: 'neon',      tool: 'fireflies', size: 9,  bg: { color: '#050f08', pattern: 'solid' }, color: 2 },
+];
+
+</script>
+<script>
+'use strict';
 /* UI: icons, toolbars, popovers, wheels, gallery, help, focus mode. */
 (function () {
   const { $, state: st, R, H, clamp } = GR;
@@ -2153,6 +2192,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     clear: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
     export: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 14v6h14v-6"/>',
     gallery: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+    looks: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.8M12 17.2v.01"/>',
     focus: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
     mirror: '<path d="M12 3v18" stroke-dasharray="2 3"/><path d="M9 7 4 12l5 5V7z"/><path d="m15 7 5 5-5 5V7z"/>',
@@ -2313,8 +2353,8 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   ui.setSize = (v) => { sizeS.value = clamp(v, 2, 48); sizeS.oninput(); };
 
   /* ---------- popovers ---------- */
-  const pops = ['colorPop', 'bgPopover', 'audioPop', 'layerPop', 'brushPop'];
-  const popBtns = ['btnWheel', 'btnBG', 'btnAudio', 'btnLayers', 'btnBrush', 'txtColor', 'shInk', 'shFill'];
+  const pops = ['colorPop', 'bgPopover', 'audioPop', 'layerPop', 'brushPop', 'looksPop'];
+  const popBtns = ['btnWheel', 'btnBG', 'btnAudio', 'btnLayers', 'btnBrush', 'btnLooks', 'txtColor', 'shInk', 'shFill'];
   ui.closePops = () => { pops.forEach(id => $(id).classList.remove('on')); popBtns.forEach(id => $(id).classList.remove('on')); $('popScrim').classList.remove('on'); };
   // fit a popover above the dock (and above any open tool bar) with no scrolling: scale it down if the screen is short
   ui.fitPop = function (el) {
@@ -2331,7 +2371,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   $('popScrim').addEventListener('pointerdown', (e) => { e.preventDefault(); ui.closePops(); });
   window.addEventListener('resize', () => pops.forEach(id => { if ($(id).classList.contains('on')) ui.fitPop($(id)); }));
   pops.forEach(id => { const x = document.createElement('button'); x.className = 'xbtn'; x.setAttribute('aria-label', 'Close'); x.innerHTML = '&times;'; x.onclick = () => ui.closePops(); $(id).prepend(x); });
-  ['colDone', 'bgDone', 'audDone', 'brushDone'].forEach(id => $(id).onclick = () => ui.closePops());
+  ['colDone', 'bgDone', 'audDone', 'brushDone', 'looksDone'].forEach(id => $(id).onclick = () => ui.closePops());
   /* neon brushes: one dock button, a popover with a live preview of each */
   function paintBrushPreviews() {
     document.querySelectorAll('#brushList canvas').forEach((c) => {
@@ -2355,6 +2395,42 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if ($('brushPop').classList.contains('on')) { document.querySelectorAll('#brushList .brushopt').forEach(x => x.classList.toggle('on', x.dataset.k === st.tool)); paintBrushPreviews(); }
   };
   ui.syncBrushBtn();
+
+  /* ---------- looks: one-tap starting points ---------- */
+  function lookPreview(c, L) {
+    const x = c.getContext('2d'), W = c.width, H = c.height, s = W / 640, pal = GR.PALETTES[L.palette], col = pal[L.color || 0];
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
+    x.setTransform(s, 0, 0, s, W / 2, H / 2); R.drawBG(x, W / s, H / s, L.bg);
+    [[-70, 0, 0], [30, 1, 1], [100, 2, 2]].forEach(([y0, i, k]) => {
+      const pts = []; let cum = 0, px = 0, py = 0;
+      for (let n = 0; n <= 44; n++) { const t = n / 44, X = -250 + 500 * t, Y = y0 + Math.sin(t * Math.PI * 2 + k * 1.3) * 34; if (n) cum += Math.hypot(X - px, Y - py); pts.push([X, Y, 1, cum]); px = X; py = Y; }
+      R.drawOp(x, { t: 's', id: 'look-' + L.id + k, tool: L.tool, size: L.size * 1.5, color: i === 0 ? col : pal[(pal.indexOf(col) + i * 2) % pal.length], rainbow: false, h0: 200, sym: 1, mirror: false, pts });
+    });
+  }
+  ui.applyLook = function (L) {
+    ui.setPalette(L.palette); if (L.color) ui.setColor(GR.PALETTES[L.palette][L.color]);
+    ui.setTool(L.tool); ui.setSize(L.size); st.rainbow = false; $('btnRainbow').setAttribute('aria-pressed', 'false');
+    st.bg = { color: L.bg.color, pattern: L.bg.pattern }; ui.syncAll(); R.dirty(); GR.store.scheduleAuto();
+    if (GR.beat.on !== !!L.glow && L.glow !== undefined) $('beatTog').click();
+    if (GR.beatColor.on !== !!L.colors) $('beatColorTog').click();
+    const bl = GR.bloom;
+    if ($('lookReel').getAttribute('aria-pressed') === 'true') {
+      bl.reelLen = 30; $('reelLen').value = '30'; bl.loopFill = true; $('bloomLoopTog').classList.add('on'); $('bloomLoopTog').setAttribute('aria-pressed', 'true');
+    }
+    GR.toast(L.name + ' is on. Draw something!', 2400);
+  };
+  const ll = $('looksList');
+  GR.LOOKS.forEach((L) => {
+    const b = document.createElement('button'); b.className = 'brushopt lookopt'; b.dataset.k = L.id; b.setAttribute('aria-label', L.name);
+    b.innerHTML = '<canvas width="240" height="130" data-k="' + L.id + '"></canvas><b>' + L.name + '</b><small>' + L.note + '</small>';
+    b.onclick = () => { ui.applyLook(L); ui.closePops(); };
+    ll.appendChild(b);
+  });
+  $('lookReel').onclick = () => { const on = $('lookReel').getAttribute('aria-pressed') !== 'true'; $('lookReel').classList.toggle('on', on); $('lookReel').setAttribute('aria-pressed', on); };
+  $('btnLooks').onclick = () => {
+    togglePop('looksPop', 'btnLooks');
+    if ($('looksPop').classList.contains('on')) document.querySelectorAll('#looksList canvas').forEach((c) => lookPreview(c, GR.LOOKS.find(l => l.id === c.dataset.k)));
+  };
   ui.openColor = function (target, btn) {
     if ($('colorPop').classList.contains('on') && colTarget === target) return ui.closePops();
     colTarget = target; $('colTitle').textContent = target === 'fill' ? 'Shape fill color' : (st.tool === 'text' ? 'Text color' : 'Color');
