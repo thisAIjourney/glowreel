@@ -488,11 +488,10 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
   <div id="audioPop" class="pop" role="dialog" aria-label="Audio and motion" style="width:310px">
     <div class="seg tabs" id="audTabs"><button data-t="music" class="on">Music</button><button data-t="beat">Beat</button><button data-t="reel">Reel</button><button data-t="sound">Sound</button><button data-t="lyrics">Lyrics</button></div>
     <section data-p="music">
+      <label class="bigfile">&#9835; Add your music<input type="file" id="mp3File"></label>
+      <div class="hint" style="font-size:11px;opacity:.7;margin:2px 2px 8px">Photo Library, Take Photo or Choose File &mdash; a video&rsquo;s soundtrack works too.</div>
       <div class="trackrow"><button class="pill" id="mp3Play" disabled>Play</button><span class="trk" id="mp3Name">No song yet</span></div>
       <label class="lbl">Volume<input type="range" id="mp3Vol" min="0" max="100" value="70" aria-label="Music volume"></label>
-      <div style="height:10px"></div>
-      <label class="bigfile">&#9835; Add your music<input type="file" id="mp3File"></label>
-      <div class="hint" style="font-size:11px;opacity:.7;margin:2px 2px 0">Photo Library, Take Photo or Choose File &mdash; a video&rsquo;s soundtrack works too.</div>
       <h4 style="margin-top:14px">Or make a backing loop</h4>
       <div class="chips" id="loopChips"></div>
     </section>
@@ -598,7 +597,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button> · <button class="linkbtn" id="penCheck">Pen check</button></p>
         <button class="pill main" id="updBtn" style="width:100%;height:60px;font-size:24px;font-weight:800;margin:10px 0 4px">Check for update</button>
-        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-20 22:07 UTC</p>
+        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-20 22:09 UTC</p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -1523,7 +1522,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
 'use strict';
 /* Audio: 4-pack Web Audio synth feedback, bring-your-own music, Ride/Motion sync (with drift fallback). */
 (function () {
-  const A = GR.audio = { ctx: null, pack: 'crystal', dest: null, master: null, filt: null, music: null };
+  const A = GR.audio = { ctx: null, pack: 'off', dest: null, master: null, filt: null, music: null };
   const SCALE = [0, 2, 4, 7, 9];            // pentatonic
   const ROOT = 220;                          // A3
   const note = (i) => ROOT * Math.pow(2, (SCALE[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5)) / 12);
