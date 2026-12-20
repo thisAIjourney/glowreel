@@ -569,7 +569,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 00:39 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 03:32 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -2293,6 +2293,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
 
   /* ---------- video ---------- */
   const MIMES = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  let vtrack = null, lastRF = 0;
   let mr = null, chunks = [], rc = null, rctx = null, rd = null, t0 = 0, timer = 0;
   E.recSupported = () => typeof MediaRecorder !== 'undefined' && HTMLCanvasElement.prototype.captureStream;
 
@@ -2304,7 +2305,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     rc = document.createElement('canvas'); rc.width = rd.ew; rc.height = rd.eh; rctx = rc.getContext('2d');
     E.recFrame();
     let stream;
-    try { stream = rc.captureStream(30); } catch (e) { return GR.toast('Couldn\u2019t start recording'); }
+    try { stream = rc.captureStream(0); vtrack = stream.getVideoTracks()[0]; if (!vtrack || !vtrack.requestFrame) { vtrack = null; stream = rc.captureStream(30); } } catch (e) { return GR.toast('Couldn\u2019t start recording'); }   // steady 30 fps: one frame pushed on a fixed beat, not whenever the canvas happens to change
     if (GR.audio.ctx && GR.audio.dest) GR.audio.dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
     const mime = MIMES.find(m => { try { return MediaRecorder.isTypeSupported(m); } catch (e) { return false; } }) || '';
     try { mr = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 6e6 } : { videoBitsPerSecond: 6e6 }); }
@@ -2317,7 +2318,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
       if (!blob.size) return GR.toast('Nothing was recorded');
       openPreview('video', blob, `GlowReel-${stamp()}.${ext}`);
     };
-    mr.start(250); E.recOn = true; t0 = performance.now();
+    mr.start(250); E.recOn = true; t0 = performance.now(); lastRF = 0; if (vtrack) { try { vtrack.requestFrame(); } catch (e) {} }
     timer = setInterval(() => GR.emit('rec'), 500); GR.emit('rec');
     GR.toast('Recording. Draw or press Bloom, then tap Stop.', 2800);
   };
@@ -2333,7 +2334,11 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   E.reelDone = function () { E.reelAuto = false; setTimeout(() => { if (E.recOn) E.stopRec(); }, 1300); };
   E.stopRec = function () { E.reelAuto = false; if (mr && mr.state !== 'inactive') mr.stop(); else E.recOn = false; GR.emit('rec'); };
   E.recSeconds = () => Math.floor((performance.now() - t0) / 1000);
-  E.recFrame = function () { if (rctx) paintFrame(rctx, rd, false); };
+  E.recFrame = function () {
+    if (!rctx) return;
+    if (vtrack) { const n = performance.now(); if (n - lastRF < 30) return; lastRF = n; paintFrame(rctx, rd, false); try { vtrack.requestFrame(); } catch (e) {} }
+    else paintFrame(rctx, rd, false);
+  };
 })();
 
 </script>
