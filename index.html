@@ -577,7 +577,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 15:41 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 15:45 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -3229,7 +3229,7 @@ GR.LOOKS = [
   GR.audio.PACKS.forEach(([k, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.k = k; b.textContent = n; b.onclick = () => { GR.audio.pack = k; GR.audio.ensure(); markPacks(); if (k !== 'off') GR.audio.play(4, .6, 0); }; $('packChips').appendChild(b); });
   function markPacks() { document.querySelectorAll('#packChips .chip').forEach(b => b.classList.toggle('on', b.dataset.k === GR.audio.pack)); }
   $('mp3File').addEventListener('click', () => { try { H.releaseMemory(); } catch (e) {} }, true);   // free memory before the system file picker opens
-  const pickMusic = (e) => { const f = e.target.files[0]; if (!f) return; GR.audio.musicSeq++; $('mp3Name').textContent = 'Loading ' + f.name + '\u2026'; setTimeout(() => { try { GR.audio.loadMusic(f); if (GR.detect) GR.detect.auto(); } catch (err) { GR.toast('Couldn\u2019t open that file'); } e.target.value = ''; }, 60); };
+  const pickMusic = (e) => { const f = e.target.files[0]; if (!f) return; GR.audio.musicSeq++; GR.audio.pickAt = performance.now(); $('mp3Name').textContent = 'Loading ' + f.name + '\u2026'; setTimeout(() => { try { GR.audio.loadMusic(f); if (GR.detect) GR.detect.auto(); } catch (err) { GR.toast('Couldn\u2019t open that file'); } e.target.value = ''; }, 60); };
   $('mp3File').onchange = pickMusic;
   document.querySelectorAll('#audTabs button').forEach(b => b.onclick = () => {
     document.querySelectorAll('#audTabs button').forEach(x => x.classList.toggle('on', x === b));
@@ -3493,7 +3493,9 @@ GR.LOOKS = [
   GR.loops.list.forEach(([k, n]) => {
     const b = document.createElement('button'); b.className = 'chip'; b.textContent = n; b.dataset.k = k;
     b.onclick = async () => {
-      if (b.disabled) return; const old = b.textContent; b.textContent = 'Making\u2026'; b.disabled = true; A.ensure();
+      if (b.disabled) return;
+      if (A.pickAt && performance.now() - A.pickAt < 2000) return;   // a stray tap that fell through when the file picker closed must not replace the song just chosen
+      const old = b.textContent; b.textContent = 'Making\u2026'; b.disabled = true; A.ensure();
       try { if (await GR.loops.make(k)) GR.toast(n + ' loop ready. Tap Play.', 2600); }
       catch (e) { GR.toast('Couldn\u2019t build that loop in this browser'); }
       b.textContent = old; b.disabled = false;
