@@ -577,8 +577,8 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Export</b> makes a PNG. Turn on Transparent export in BG for sticker-style PNGs.</p>
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
-        <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 15:48 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button> · <button class="linkbtn" id="penCheck">Pen check</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 15:55 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -682,7 +682,11 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     R.bloomL = R.makeLayer();
   };
 
+  let rcT = 0, rcV = null;
+  R.screenRect = function () { const n = performance.now(); if (!rcV || n - rcT > 6) { rcV = display.getBoundingClientRect(); rcT = n; } return rcV; };
+  R.screenRectReset = () => { rcV = null; };
   R.resize = function () {
+    rcV = null;
     R.VW = window.innerWidth; R.VH = window.innerHeight;
     R.dpr = Math.min(window.devicePixelRatio || 1, 2);
     display.width = Math.round(R.VW * R.dpr); display.height = Math.round(R.VH * R.dpr);
@@ -3289,6 +3293,26 @@ GR.LOOKS = [
   });
   $('btnHelp').onclick = () => { ui.closePops(); $('helpModal').classList.add('on'); };
   $('helpClose').onclick = () => $('helpModal').classList.remove('on');
+  /* Pen check: shows where the screen reports your pen (red ring) and where GlowReel will draw (cyan ring). If they sit together, drawing is accurate. */
+  let pcOn = false, pcEl = null;
+  function penCheck(on) {
+    pcOn = on; if (pcEl) { pcEl.remove(); pcEl = null; } if (!on) return;
+    pcEl = document.createElement('div'); pcEl.id = 'penCheckLayer';
+    pcEl.style.cssText = 'position:fixed;inset:0;z-index:99999;touch-action:none;background:rgba(5,7,12,.55)';
+    pcEl.innerHTML = '<div style="position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);text-align:center;font:700 13px system-ui;color:#fff;max-width:92vw"><div>Touch or draw anywhere, especially near the bottom. Red = where the pen is. Cyan = where GlowReel draws.</div><div id="pcInfo" style="margin-top:6px;font:600 12px ui-monospace,monospace;color:#9fe"></div><button id="pcDone" style="margin-top:8px;height:40px;padding:0 18px;border-radius:12px;border:0;background:#3df5ff;font-weight:800">Done</button></div>';
+    const mk = (c) => { const d = document.createElement('div'); d.style.cssText = `position:absolute;width:36px;height:36px;margin:-18px 0 0 -18px;border:3px solid ${c};border-radius:50%;pointer-events:none;display:none`; pcEl.appendChild(d); return d; };
+    const red = mk('#ff3b3b'), cy = mk('#3df5ff'), info = pcEl.querySelector('#pcInfo');
+    pcEl.addEventListener('pointermove', (e) => {
+      const r = R.screenRect(), sx = R.VW / r.width, sy = R.VH / r.height, x = (e.clientX - r.left) * sx - R.VW / 2, y = (e.clientY - r.top) * sy - R.VH / 2;
+      red.style.display = cy.style.display = 'block'; red.style.left = e.clientX + 'px'; red.style.top = e.clientY + 'px';
+      cy.style.left = (r.left + (x + R.VW / 2) / sx) + 'px'; cy.style.top = (r.top + (y + R.VH / 2) / sy) + 'px';
+      const vv = window.visualViewport;
+      info.textContent = `touch ${Math.round(e.clientX)},${Math.round(e.clientY)} \u2192 draws ${Math.round(x + R.VW / 2)},${Math.round(y + R.VH / 2)} | window ${innerWidth}x${innerHeight} canvas ${Math.round(r.width)}x${Math.round(r.height)}${vv ? ` view ${Math.round(vv.width)}x${Math.round(vv.height)} +${Math.round(vv.offsetTop)}` : ''}`;
+    });
+    pcEl.querySelector('#pcDone').onclick = () => penCheck(false);
+    document.body.appendChild(pcEl);
+  }
+  $('penCheck').onclick = () => { $('helpModal').classList.remove('on'); penCheck(true); };
 
   /* ---------- bloom ---------- */
   const B = GR.bloom, speeds = [0.25, 0.5, 1, 2];
@@ -3819,7 +3843,8 @@ GR.LOOKS = [
   let active = null;
   let lastPenAt = 0;
   const clipNow = () => { const f = R.frameRect(); return f ? [+f.w.toFixed(1), +f.h.toFixed(1)] : undefined; };
-  const P = (e) => ({ x: e.clientX - R.VW / 2, y: e.clientY - R.VH / 2 });
+  // map from where the screen was touched to the drawing, using the canvas's real on-screen box (never a remembered size)
+  const P = (e) => { const r = R.screenRect(), sx = r.width ? R.VW / r.width : 1, sy = r.height ? R.VH / r.height : 1; return { x: (e.clientX - r.left) * sx - R.VW / 2, y: (e.clientY - r.top) * sy - R.VH / 2 }; };
   const layerVisible = () => { const L = GR.layers.find(l => l.id === st.layer); return !L || L.vis; };
 
   /* ---------- live shape / text ---------- */
@@ -4166,6 +4191,9 @@ GR.LOOKS = [
 
   R.initWorld(); R.resize();
   window.addEventListener('resize', R.resize);
+  if (window.visualViewport) { visualViewport.addEventListener('resize', R.resize); visualViewport.addEventListener('scroll', () => { window.scrollTo(0, 0); R.screenRectReset && R.screenRectReset(); }); }
+  window.addEventListener('pageshow', () => setTimeout(R.resize, 50));
+  window.addEventListener('focus', () => setTimeout(R.resize, 50));
   window.addEventListener('orientationchange', () => setTimeout(R.resize, 250));
 
   GR.ui.syncAll();
@@ -4186,6 +4214,7 @@ GR.LOOKS = [
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(.1, (now - last) / 1000); last = now;
+    if (window.innerWidth !== R.VW || window.innerHeight !== R.VH) R.resize();   // iPad Safari can change the window size without telling us
     GR.bloom.tick(dt); GR.motion.update(dt); GR.beat.update(dt); GR.emit('beat-tick');
     if (R.takeDirty() || GR.bloom.playing || GR.motion.on || GR.exp.recOn || (GR.beat.active() && GR.beat.pulse > .02) || (GR.lyrics && GR.lyrics.live())) { R.renderDisplay(); }
     if (GR.exp.recOn) GR.exp.recFrame();
