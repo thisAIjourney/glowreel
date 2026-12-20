@@ -569,7 +569,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 03:32 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 03:50 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -2195,6 +2195,95 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
 </script>
 <script>
 'use strict';
+/* Tiny MP4 writer: H.264 video at a constant frame rate + AAC audio, "moov" up front, 1-second interleaved chunks.
+   Made so videos open smoothly in editors (CapCut, iMovie, Premiere): one frame every 1/fps s, keyframes marked, no timing guesswork. */
+(function () {
+  const enc = new TextEncoder();
+  const cat = (list) => { let n = 0; list.forEach(a => n += a.length); const o = new Uint8Array(n); let p = 0; list.forEach(a => { o.set(a, p); p += a.length; }); return o; };
+  const u8 = (...v) => Uint8Array.from(v);
+  const u16 = (n) => u8((n >>> 8) & 255, n & 255);
+  const u32 = (n) => u8((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+  const str = (s) => enc.encode(s);
+  const zeros = (n) => new Uint8Array(n);
+  const box = (type, ...parts) => { const body = cat(parts); return cat([u32(body.length + 8), str(type), body]); };
+  const full = (type, ver, flags, ...parts) => box(type, u8(ver, (flags >>> 16) & 255, (flags >>> 8) & 255, flags & 255), ...parts);
+  const MATRIX = cat([u32(0x10000), u32(0), u32(0), u32(0), u32(0x10000), u32(0), u32(0), u32(0), u32(0x40000000)]);
+
+  function descr(tag, ...parts) { const body = cat(parts); return cat([u8(tag, body.length), body]); }   // all payloads here are under 128 bytes
+
+  function Mp4(o) {   // o: { width, height, fps, sampleRate, channels, audioFrame(1024) }
+    this.o = Object.assign({ audioFrame: 1024, channels: 2 }, o);
+    this.v = []; this.a = []; this.avcC = null; this.asc = null;
+  }
+  Mp4.prototype.setVideoConfig = function (avcC) { this.avcC = new Uint8Array(avcC); };
+  Mp4.prototype.setAudioConfig = function (asc) { this.asc = new Uint8Array(asc); };
+  Mp4.prototype.addVideo = function (data, key) { this.v.push({ d: data, key: !!key }); };
+  Mp4.prototype.addAudio = function (data) { this.a.push({ d: data }); };
+
+  Mp4.prototype.finish = function () {
+    const o = this.o, v = this.v, a = this.a, fps = o.fps, hasA = a.length > 0 && this.asc && o.sampleRate;
+    if (!v.length || !this.avcC) throw new Error('no video');
+    const vTS = fps * 1000, vDelta = 1000, vDur = v.length * vDelta, aN = hasA ? a.length : 0;
+    const aTS = o.sampleRate, aDur = aN * o.audioFrame;
+    const movDur = Math.round(Math.max(vDur / vTS, aN ? aDur / aTS : 0) * 1000);
+
+    // ---- chunk plan: one chunk per second per track ----
+    const secs = Math.max(1, Math.ceil(Math.max(v.length / fps, aN ? aDur / aTS : 0)));
+    const vCh = [], aCh = [], order = [];   // [firstSample, count]
+    for (let c = 0; c < secs; c++) {
+      const vs = Math.min(v.length, c * fps), ve = c === secs - 1 ? v.length : Math.min(v.length, (c + 1) * fps);
+      if (ve > vs) { vCh.push([vs, ve - vs]); order.push(['v', vCh.length - 1]); }
+      if (aN) {
+        const as = Math.min(aN, Math.ceil(c * aTS / o.audioFrame)), ae = c === secs - 1 ? aN : Math.min(aN, Math.ceil((c + 1) * aTS / o.audioFrame));
+        if (ae > as) { aCh.push([as, ae - as]); order.push(['a', aCh.length - 1]); }
+      }
+    }
+    // ---- mdat payload ----
+    const parts = [], vOff = [], aOff = []; let rel = 0;
+    order.forEach(([k, i]) => {
+      const [s, n] = k === 'v' ? vCh[i] : aCh[i], src = k === 'v' ? v : a;
+      (k === 'v' ? vOff : aOff).push(rel);
+      for (let j = s; j < s + n; j++) { parts.push(src[j].d); rel += src[j].d.length; }
+    });
+    const mdatSize = rel + 8;
+
+    const ftyp = box('ftyp', str('isom'), u32(512), str('isom'), str('iso2'), str('avc1'), str('mp41'));
+    const build = (base) => {
+      const stco = (offs) => full('stco', 0, 0, u32(offs.length), ...offs.map(x => u32(base + x)));
+      const stsc = (ch) => full('stsc', 0, 0, u32(ch.length), ...ch.map((c, i) => cat([u32(i + 1), u32(c[1]), u32(1)])));
+      const hdlr = (t, n) => full('hdlr', 0, 0, u32(0), str(t), zeros(12), str(n + '\0'));
+      const mdhd = (ts, d) => full('mdhd', 0, 0, u32(0), u32(0), u32(ts), u32(d), u16(0x55c4), u16(0));
+      const tkhd = (id, d, w, h, vol) => full('tkhd', 0, 3, u32(0), u32(0), u32(id), u32(0), u32(d), zeros(8), u16(0), u16(0), u16(vol), u16(0), MATRIX, u32(w << 16), u32(h << 16));
+      const dinf = box('dinf', full('dref', 0, 0, u32(1), full('url ', 0, 1)));
+      // video
+      const avc1 = box('avc1', zeros(6), u16(1), zeros(16), u16(o.width), u16(o.height), u32(0x480000), u32(0x480000), u32(0), u16(1), zeros(32), u16(0x18), u16(0xffff), box('avcC', this.avcC));
+      const stss = full('stss', 0, 0, u32(v.filter(x => x.key).length), ...v.map((x, i) => x.key ? u32(i + 1) : null).filter(Boolean));
+      const vStbl = box('stbl', full('stsd', 0, 0, u32(1), avc1), full('stts', 0, 0, u32(1), u32(v.length), u32(vDelta)), stss, stsc(vCh),
+        full('stsz', 0, 0, u32(0), u32(v.length), ...v.map(x => u32(x.d.length))), stco(vOff));
+      const vTrak = box('trak', tkhd(1, movDur, o.width, o.height, 0), box('mdia', mdhd(vTS, vDur), hdlr('vide', 'VideoHandler'),
+        box('minf', full('vmhd', 0, 1, u16(0), zeros(6)), dinf, vStbl)));
+      let aTrak = new Uint8Array(0);
+      if (aN) {
+        const esds = full('esds', 0, 0, descr(3, u16(0), u8(0), descr(4, u8(0x40, 0x15), zeros(3), u32(0), u32(0), descr(5, this.asc)), descr(6, u8(2))));
+        const mp4a = box('mp4a', zeros(6), u16(1), zeros(8), u16(o.channels), u16(16), u16(0), u16(0), u32(Math.min(65535, aTS) << 16), esds);
+        const aStbl = box('stbl', full('stsd', 0, 0, u32(1), mp4a), full('stts', 0, 0, u32(1), u32(aN), u32(o.audioFrame)), stsc(aCh),
+          full('stsz', 0, 0, u32(0), u32(aN), ...a.map(x => u32(x.d.length))), stco(aOff));
+        aTrak = box('trak', tkhd(2, movDur, 0, 0, 0x100), box('mdia', mdhd(aTS, aDur), hdlr('soun', 'SoundHandler'),
+          box('minf', full('smhd', 0, 0, u16(0), u16(0)), dinf, aStbl)));
+      }
+      const mvhd = full('mvhd', 0, 0, u32(0), u32(0), u32(1000), u32(movDur), u32(0x10000), u16(0x100), zeros(10), MATRIX, zeros(24), u32(aN ? 3 : 2));
+      return box('moov', mvhd, vTrak, aTrak);
+    };
+    const m1 = build(0), moov = build(ftyp.length + m1.length + 8);   // chunk offsets depend on the size of moov, which does not change with them
+    const mdatHead = cat([u32(mdatSize), str('mdat')]);
+    return new Blob([ftyp, moov, mdatHead, ...parts], { type: 'video/mp4' });
+  };
+  (window.GR || (window.GR = {})).Mp4 = Mp4;
+})();
+
+</script>
+<script>
+'use strict';
 /* Exporter: cropped PNG, MediaRecorder video, share / save helpers (sandbox-safe via the downloads capability). */
 (function () {
   const R = GR.R, $ = GR.$;
@@ -2295,7 +2384,94 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   const MIMES = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
   let vtrack = null, lastRF = 0;
   let mr = null, chunks = [], rc = null, rctx = null, rd = null, t0 = 0, timer = 0;
-  E.recSupported = () => typeof MediaRecorder !== 'undefined' && HTMLCanvasElement.prototype.captureStream;
+  E.recSupported = () => (typeof MediaRecorder !== 'undefined' && HTMLCanvasElement.prototype.captureStream) || E.wcReady();
+
+
+  /* ---------- steady recorder (WebCodecs): exactly 30 frames a second, keyframe every second, real MP4 ----------
+     The simple browser recorder stamps each frame with whenever it arrived, so the file has uneven timing, which editors like CapCut choke on. */
+  const FPS = 30;
+  let WC_OK = false, wc = null, tapP = null, tapNode = null, tapMute = null;
+  (async () => {
+    try {
+      if (!(window.VideoEncoder && window.AudioEncoder && window.VideoFrame && window.AudioData && window.AudioWorkletNode)) return;
+      const v = await VideoEncoder.isConfigSupported({ codec: 'avc1.42002a', width: 1280, height: 720, bitrate: 8e6, framerate: FPS, avc: { format: 'avc' } });
+      const a = await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 });
+      WC_OK = !!(v && v.supported && a && a.supported);
+    } catch (e) { WC_OK = false; }
+  })();
+  E.wcReady = () => WC_OK || E._forceWC === true;
+  const TAP_SRC = 'class T extends AudioWorkletProcessor{process(i){const c=i[0];if(c&&c.length){const l=c[0],r=c[1]||c[0],o=new Float32Array(l.length*2);o.set(l,0);o.set(r,l.length);this.port.postMessage(o,[o.buffer])}return true}}registerProcessor("gr-tap",T);';
+  function loadTap() {
+    const A = GR.audio, c = A.ctx;
+    if (!c || !c.audioWorklet) return Promise.reject(new Error('no worklet'));
+    if (!tapP) tapP = c.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP_SRC], { type: 'text/javascript' }))).catch(e => { tapP = null; throw e; });
+    return tapP;
+  }
+  E.prewarm = () => { if (GR.audio.ctx && !tapP && E.wcReady()) loadTap().catch(() => {}); };
+  document.addEventListener('pointerdown', E.prewarm, true);
+
+  function wcStart() {
+    const A = GR.audio; if (!A.ctx) return false;
+    let venc, aenc;
+    const mux = new GR.Mp4({ width: rd.ew, height: rd.eh, fps: FPS, sampleRate: A.ctx.sampleRate, channels: 2 });
+    wc = { mux, venc: null, aenc: null, n: 0, live: false, buf: [], bufN: 0, aSamples: 0, failed: false, sr: A.ctx.sampleRate };
+    const fail = (e) => { if (wc && !wc.failed) { wc.failed = true; console.error(e); GR.toast('Recording stopped: the video encoder had a problem'); E.stopRec(); } };
+    try {
+      venc = new VideoEncoder({
+        output: (ch, meta) => { const d = new Uint8Array(ch.byteLength); ch.copyTo(d); if (meta && meta.decoderConfig && meta.decoderConfig.description) mux.setVideoConfig(meta.decoderConfig.description); mux.addVideo(d, ch.type === 'key'); },
+        error: fail });
+      venc.configure({ codec: 'avc1.42002a', width: rd.ew, height: rd.eh, bitrate: 8e6, framerate: FPS, avc: { format: 'avc' }, latencyMode: 'realtime' });
+      aenc = new AudioEncoder({
+        output: (ch, meta) => { const d = new Uint8Array(ch.byteLength); ch.copyTo(d); if (meta && meta.decoderConfig && meta.decoderConfig.description) mux.setAudioConfig(meta.decoderConfig.description); mux.addAudio(d); },
+        error: fail });
+      aenc.configure({ codec: 'mp4a.40.2', sampleRate: wc.sr, numberOfChannels: 2, bitrate: 128000 });
+    } catch (e) { console.error(e); try { venc && venc.close(); } catch (e2) {} try { aenc && aenc.close(); } catch (e3) {} wc = null; return false; }
+    wc.venc = venc; wc.aenc = aenc;
+    E.recOn = true; t0 = performance.now(); timer = setInterval(() => GR.emit('rec'), 500); GR.emit('rec');
+    loadTap().then(() => {
+      if (!wc || wc.failed || !E.recOn) return;
+      tapNode = new AudioWorkletNode(A.ctx, 'gr-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+      tapMute = A.ctx.createGain(); tapMute.gain.value = 0; tapNode.connect(tapMute); tapMute.connect(A.ctx.destination);
+      tapNode.port.onmessage = (ev) => { if (!wc || !wc.live) return; wc.buf.push(ev.data); wc.bufN += ev.data.length / 2; if (wc.bufN >= 2048) wcFlushAudio(); };
+      A.master.connect(tapNode);
+      wc.live = true; t0 = performance.now();
+    }).catch((e) => { console.error(e); if (wc) { wc.failed = true; } GR.toast('Couldn\u2019t start recording'); E.stopRec(); });
+    GR.toast('Recording. Draw or press Bloom, then tap Stop.', 2800);
+    return true;
+  }
+  function wcFlushAudio() {
+    if (!wc || !wc.bufN) return;
+    const n = wc.bufN, pl = new Float32Array(n * 2); let p = 0;
+    wc.buf.forEach(b => { const k = b.length / 2; pl.set(b.subarray(0, k), p); pl.set(b.subarray(k), n + p); p += k; });
+    wc.buf = []; wc.bufN = 0;
+    try {
+      const ad = new AudioData({ format: 'f32-planar', sampleRate: wc.sr, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(wc.aSamples / wc.sr * 1e6), data: pl });
+      wc.aenc.encode(ad); ad.close(); wc.aSamples += n;
+    } catch (e) { console.error(e); }
+  }
+  function wcTick() {
+    if (!wc || !wc.live || wc.failed) return;
+    const due = Math.floor((performance.now() - t0) * FPS / 1000) + 1;
+    if (wc.n >= due || wc.venc.encodeQueueSize > 6) return;   // encoder busy: skip a beat, repeated frames catch the clock up
+    paintFrame(rctx, rd, false);
+    while (wc.n < due && wc.venc.encodeQueueSize < 12) {
+      const f = new VideoFrame(rc, { timestamp: Math.round(wc.n * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+      wc.venc.encode(f, { keyFrame: wc.n % FPS === 0 }); f.close(); wc.n++;
+    }
+  }
+  async function wcStop() {
+    const w = wc; wc = null; clearInterval(timer); E.reelAuto = false;
+    try { if (tapNode) { try { GR.audio.master.disconnect(tapNode); } catch (e) {} tapNode.disconnect(); tapNode.port.onmessage = null; tapNode = null; } if (tapMute) { tapMute.disconnect(); tapMute = null; } } catch (e) {}
+    w.live = false; wc = w; wcFlushAudio(); wc = null;
+    let blob = null;
+    try {
+      await w.venc.flush(); await w.aenc.flush(); w.venc.close(); w.aenc.close();
+      if (w.mux.v.length) blob = w.mux.finish();
+    } catch (e) { console.error(e); }
+    E.recOn = false; rctx = null; GR.emit('rec');
+    if (!blob || !blob.size) return GR.toast('Nothing was recorded');
+    openPreview('video', blob, `GlowReel-${stamp()}.mp4`);
+  }
 
   E.startRec = function () {
     if (!E.recSupported()) return GR.toast('Video recording isn\u2019t supported in this browser');
@@ -2303,6 +2479,9 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     const f = R.frameRect(), square = f && Math.abs(f.w - f.h) < 1;
     rd = frameDims(square ? 1080 : 1280); rd.fx = true;
     rc = document.createElement('canvas'); rc.width = rd.ew; rc.height = rd.eh; rctx = rc.getContext('2d');
+    paintFrame(rctx, rd, false);
+    if (E.wcReady() && wcStart()) return;
+    if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) return GR.toast('Video recording isn\u2019t supported in this browser');
     E.recFrame();
     let stream;
     try { stream = rc.captureStream(0); vtrack = stream.getVideoTracks()[0]; if (!vtrack || !vtrack.requestFrame) { vtrack = null; stream = rc.captureStream(30); } } catch (e) { return GR.toast('Couldn\u2019t start recording'); }   // steady 30 fps: one frame pushed on a fixed beat, not whenever the canvas happens to change
@@ -2332,10 +2511,11 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     E.startRec(); E.reelAuto = true; GR.toast('Recording your reel\u2026', 2500);
   };
   E.reelDone = function () { E.reelAuto = false; setTimeout(() => { if (E.recOn) E.stopRec(); }, 1300); };
-  E.stopRec = function () { E.reelAuto = false; if (mr && mr.state !== 'inactive') mr.stop(); else E.recOn = false; GR.emit('rec'); };
+  E.stopRec = function () { E.reelAuto = false; if (wc) { wcStop(); return; } if (mr && mr.state !== 'inactive') mr.stop(); else E.recOn = false; GR.emit('rec'); };
   E.recSeconds = () => Math.floor((performance.now() - t0) / 1000);
   E.recFrame = function () {
     if (!rctx) return;
+    if (wc) { wcTick(); return; }
     if (vtrack) { const n = performance.now(); if (n - lastRF < 30) return; lastRF = n; paintFrame(rctx, rd, false); try { vtrack.requestFrame(); } catch (e) {} }
     else paintFrame(rctx, rd, false);
   };
