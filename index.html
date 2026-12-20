@@ -414,6 +414,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
   <div id="looksPop" class="pop" role="dialog" aria-label="Looks" style="width:340px">
     <h4>Looks</h4>
     <div id="looksList"></div>
+    <div class="row" style="margin-top:10px"><button class="chip" id="lookUndo" hidden>↶ Undo last look</button></div>
     <div class="row" style="margin-top:10px"><button class="chip on" id="lookReel" aria-pressed="true">Also set a 30 sec repeating reel</button></div>
     <p class="note">A look sets your palette, brush and background, and a few add a frame. It never touches your drawing.</p>
     <button class="pill main" id="looksDone" style="width:100%;margin-top:6px">Done</button>
@@ -422,6 +423,9 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
   <div id="brushPop" class="pop" role="dialog" aria-label="Neon brushes" style="width:340px">
     <h4>Neon brushes</h4>
     <div id="brushList"></div>
+    <h4 style="margin-top:8px">My presets</h4>
+    <div class="row" id="presetRow" style="flex-wrap:wrap;gap:6px"></div>
+    <div class="row" style="margin-top:6px"><button class="chip" id="presetSave">+ Save current brush</button><button class="chip" id="presetDel" hidden>Remove selected</button></div>
     <p class="note">Scroll for more. Uses your current color. Rainbow ink and symmetry work with every brush.</p>
     <button class="pill main" id="brushDone" style="width:100%;margin-top:6px">Done</button>
   </div>
@@ -480,6 +484,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
       <div class="row" style="margin-top:6px;justify-content:space-between"><span class="hexout" id="beatAutoState"></span><span><button class="chip" id="beatHalf">Half</button> <button class="chip" id="beatDouble">Double</button></span></div>
       <h4 style="margin-top:10px">Or tap along to mark beats</h4>
       <div class="row"><button class="pill main" id="beatTap" style="flex:1;height:52px;font-size:17px">TAP BEAT</button><button class="chip" id="beatClear">Clear</button></div>
+      <div class="row" style="margin-top:8px;justify-content:space-between"><span class="hexout" id="beatShift">Nudge all beats</span><span><button class="chip" id="beatEarly" aria-label="Move all beats earlier">← Earlier</button> <button class="chip" id="beatLate" aria-label="Move all beats later">Later →</button></span></div>
       <div class="row" style="margin-top:8px;justify-content:space-between"><span class="hexout" id="beatCount">No beats marked</span><button class="chip on" id="beatSnap" aria-pressed="true">Bloom snaps to beats</button></div>
     </section>
     <section data-p="reel" hidden>
@@ -569,7 +574,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 03:50 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 04:00 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -2876,6 +2881,33 @@ GR.LOOKS = [
   };
   ui.syncBrushBtn();
 
+  /* ---------- brush presets: save a brush with its size, color and rainbow setting ---------- */
+  const PKEY = 'glowreel.brushPresets.v1'; let presets = [], selPreset = -1;
+  try { const p = JSON.parse(localStorage.getItem(PKEY) || '[]'); if (Array.isArray(p)) presets = p.filter(x => x && ui.BRUSHES.some(b => b[0] === x.tool) && /^#[0-9a-fA-F]{6}$/.test(x.color)).map(x => ({ tool: x.tool, size: Math.max(2, Math.min(48, +x.size || 10)), color: x.color, rainbow: !!x.rainbow })).slice(0, 8); } catch (e) {}
+  const savePresets = () => { try { localStorage.setItem(PKEY, JSON.stringify(presets)); } catch (e) {} };
+  function renderPresets() {
+    const row = $('presetRow'); row.innerHTML = '';
+    presets.forEach((p, i) => {
+      const nm = (ui.BRUSHES.find(b => b[0] === p.tool) || [0, p.tool])[1], b = document.createElement('button');
+      b.className = 'chip' + (i === selPreset ? ' on' : ''); b.setAttribute('aria-label', 'Preset ' + (i + 1) + ': ' + nm + ' size ' + p.size);
+      b.innerHTML = '<i style="display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:' + (p.rainbow ? 'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)' : p.color) + '"></i>' + nm + ' ' + p.size;
+      b.onclick = () => {
+        selPreset = i; ui.setTool(p.tool); ui.setSize(p.size); ui.setColor(p.color, true); st.rainbow = p.rainbow; $('btnRainbow').setAttribute('aria-pressed', String(p.rainbow));
+        renderPresets(); document.querySelectorAll('#brushList .brushopt').forEach(x => x.classList.toggle('on', x.dataset.k === st.tool)); GR.toast('Preset ' + (i + 1) + ' on', 1400);
+      };
+      row.appendChild(b);
+    });
+    if (!presets.length) { const n = document.createElement('span'); n.className = 'hexout'; n.textContent = 'None yet'; row.appendChild(n); }
+    $('presetDel').hidden = selPreset < 0; $('presetSave').disabled = presets.length >= 8;
+  }
+  $('presetSave').onclick = () => {
+    if (!ui.BRUSHES.some(b => b[0] === st.tool)) return GR.toast('Pick a neon brush first');
+    if (presets.length >= 8) return GR.toast('8 presets is the limit. Remove one first');
+    presets.push({ tool: st.tool, size: st.size, color: st.color, rainbow: !!st.rainbow }); selPreset = presets.length - 1; savePresets(); renderPresets(); GR.toast('Preset saved', 1400);
+  };
+  $('presetDel').onclick = () => { if (selPreset < 0) return; presets.splice(selPreset, 1); selPreset = -1; savePresets(); renderPresets(); };
+  renderPresets();
+
   /* ---------- looks: one-tap starting points ---------- */
   function lookPreview(c, L) {
     const x = c.getContext('2d'), W = c.width, H = c.height, s = W / 640, pal = GR.PALETTES[L.palette], col = pal[L.color || 0];
@@ -2887,7 +2919,27 @@ GR.LOOKS = [
       R.drawOp(x, { t: 's', id: 'look-' + L.id + k, tool: L.tool, size: L.size * 1.5, color: i === 0 ? col : pal[(pal.indexOf(col) + i * 2) % pal.length], rainbow: false, h0: 200, sym: 1, mirror: false, pts });
     });
   }
+  let lookPrev = null;
+  function lookSnap() {
+    const bl = GR.bloom, f = st.frame;
+    return { palette: st.palette, color: st.color, tool: st.tool, size: st.size, rainbow: st.rainbow, bg: { color: st.bg.color, pattern: st.bg.pattern },
+      glow: GR.beat.on, colors: GR.beatColor.on, reelLen: bl.reelLen, loopFill: bl.loopFill, frame: f ? { id: f.id, color: f.color } : null,
+      reelVal: $('reelLen').value, loopOn: $('bloomLoopTog').classList.contains('on') };
+  }
+  ui.undoLook = function () {
+    const s = lookPrev; if (!s) return; lookPrev = null; $('lookUndo').hidden = true;
+    ui.setPalette(s.palette, true); ui.setColor(s.color, true); ui.setTool(s.tool); ui.setSize(s.size);
+    st.rainbow = s.rainbow; $('btnRainbow').setAttribute('aria-pressed', String(s.rainbow));
+    st.bg = { color: s.bg.color, pattern: s.bg.pattern };
+    if (GR.beat.on !== s.glow) $('beatTog').click();
+    if (GR.beatColor.on !== s.colors) $('beatColorTog').click();
+    const bl = GR.bloom; bl.reelLen = s.reelLen; $('reelLen').value = s.reelVal; bl.loopFill = s.loopFill;
+    $('bloomLoopTog').classList.toggle('on', s.loopOn); $('bloomLoopTog').setAttribute('aria-pressed', String(s.loopOn));
+    GR.frames.set(s.frame ? s.frame.id : null, s.frame ? s.frame.color : null);
+    ui.syncAll(); R.dirty(); GR.store.scheduleAuto(); GR.toast('Look undone', 1800);
+  };
   ui.applyLook = function (L) {
+    lookPrev = lookSnap(); $('lookUndo').hidden = false;
     ui.setPalette(L.palette); if (L.color) ui.setColor(GR.PALETTES[L.palette][L.color]);
     ui.setTool(L.tool); ui.setSize(L.size); st.rainbow = false; $('btnRainbow').setAttribute('aria-pressed', 'false');
     st.bg = { color: L.bg.color, pattern: L.bg.pattern }; ui.syncAll(); R.dirty(); GR.store.scheduleAuto();
@@ -2907,6 +2959,7 @@ GR.LOOKS = [
     b.onclick = () => { ui.applyLook(L); ui.closePops(); };
     ll.appendChild(b);
   });
+  $('lookUndo').onclick = () => ui.undoLook();
   $('lookReel').onclick = () => { const on = $('lookReel').getAttribute('aria-pressed') !== 'true'; $('lookReel').classList.toggle('on', on); $('lookReel').setAttribute('aria-pressed', on); };
   $('btnLooks').onclick = () => {
     togglePop('looksPop', 'btnLooks');
@@ -3254,6 +3307,13 @@ GR.LOOKS = [
   const beatInfo = () => { const n = GR.beats.marks().length; $('beatCount').textContent = n ? n + ' beats marked' + (A.music && A.music.beatsAuto ? (A.music.beatsRaw ? ' (found)' : ' (loop)') : '') : 'No beats marked'; };
   GR.on('beats', beatInfo); GR.on('music', beatInfo);
 
+  const nudge = (d) => {
+    const m = A.music; if (!m || !m.beats || !m.beats.length) return GR.toast('Mark or find beats first');
+    const mv = (a) => a.map(b => Math.max(0, +(b + d).toFixed(3))); m.beats = mv(m.beats); if (m.beatsRaw) m.beatsRaw = mv(m.beatsRaw);
+    D_nudge += d; $('beatShift').textContent = 'Nudged ' + (D_nudge >= 0 ? '+' : '') + Math.round(D_nudge * 1000) + ' ms'; GR.R.dirty(); GR.emit('beats'); GR.store.scheduleAuto();
+  };
+  let D_nudge = 0; GR.on('music', () => { D_nudge = 0; $('beatShift').textContent = 'Nudge all beats'; });
+  $('beatEarly').onclick = () => nudge(-0.02); $('beatLate').onclick = () => nudge(0.02);
   $('beatAuto').onclick = () => GR.detect.run(true);
   $('beatHalf').onclick = () => GR.detect.half(); $('beatDouble').onclick = () => GR.detect.double();
   GR.on('detect', (s) => { $('beatAutoState').textContent = s; });
