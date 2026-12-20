@@ -340,6 +340,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
     <span class="lsHint">Selected. Drag to move, corners resize, pink dot turns.</span>
     <button class="btn" id="lsDup" aria-label="Duplicate selection" title="Duplicate" data-ico="dup"></button>
     <button class="btn" id="lsDel" aria-label="Delete selection" title="Delete" data-ico="clear"></button>
+    <button class="pill" id="lsDance" aria-label="Make the selection dance to the music" title="Dance to the music">&#9835; Dance</button>
     <button class="pill main" id="lsDone">Done</button>
   </div>
 
@@ -439,6 +440,14 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
     <input type="range" id="overlayOp" min="5" max="100" value="40" aria-label="Overlay opacity">
     <p class="note">A reference for tracing. It sits behind your drawing and never appears in exports.</p>
     <button class="pill main" id="ovDone" style="width:100%;margin-top:6px">Done</button>
+  </div>
+
+  <div id="dancePop" class="pop" role="dialog" aria-label="Dance to the music" style="width:340px">
+    <h4>Dance to the music</h4>
+    <div class="row" id="dnChips" style="flex-wrap:wrap;gap:6px"></div>
+    <div class="row" style="gap:10px;margin-top:10px"><span class="note" style="margin:0">Strength</span><input type="range" id="dnAmt" min="10" max="100" value="60" aria-label="Dance strength" style="flex:1"></div>
+    <p class="note" id="dnNote" style="margin:6px 0 0">Previewing with a steady beat.</p>
+    <div class="row" style="gap:8px;margin-top:6px"><button class="pill main" id="dnGo" style="flex:1">Make it dance</button><button class="chip" id="dnStop" hidden>Stop dancing</button></div>
   </div>
 
   <div id="layerPop" class="pop" role="dialog" aria-label="Layers">
@@ -569,6 +578,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Pencil, Dual, Glow</b> are your brushes. <b>Rainbow</b> cycles the hue along every stroke. Apple Pencil pressure changes line width.</p>
         <p><b>Text</b>: tap the canvas, type a caption, pick a font, then drag it, its corner dots (size) or its top dot (rotate). Bloom writes it letter by letter.</p>
         <p><b>Select</b>: draw a loop round several things to grab them together (move, resize, turn, copy or delete). Or tap any shape, caption or closed outline you drew to move it, resize it (corner dots), rotate it (top dot), recolor it or delete it. Delete or Backspace also removes it.</p>
+        <p><b>Dance</b>: loop an object with Select, tap <b>&#9835; Dance</b>, pick a move and strength. It then moves to your music, in Bloom and in recordings. Loop it again to change or stop its dance. Up to 4 objects can dance.</p>
         <p><b>Layers</b> (Back, Middle, Front): hide, reorder or clear each one. Bloom reveals them in order.</p>
         <p><b>Shape</b>: drag to draw one, then drag its body to move, corner dots to resize, top dot to rotate. Tap any shape to select it again, and tap the trash to delete it. Use the Line and Fill swatches to color it.</p>
         <p><b>Eyedropper:</b> open the color circle and tap <i>Pick a color from your drawing</i>. Touch and slide to find a color, then lift to choose it.</p>
@@ -585,7 +595,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button> · <button class="linkbtn" id="penCheck">Pen check</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 20:00 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 20:31 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -1042,7 +1052,8 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     return { hw: s.s, hh: s.s };
   };
   R.drawGroup = function (ctx, s) {   // a lassoed group, drawn moved / scaled / turned
-    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot * Math.PI / 180); ctx.scale(s.k, s.k); ctx.translate(-s.gx, -s.gy);
+    ctx.save(); if (GR.dance && GR.dance.pre) GR.dance.xf(ctx, GR.dance.pre.style, GR.dance.pre.amt, s.x, s.y);   // dance preview while choosing a move
+    ctx.translate(s.x, s.y); ctx.rotate(s.rot * Math.PI / 180); ctx.scale(s.k, s.k); ctx.translate(-s.gx, -s.gy);
     for (const o of s.items) R.drawOp(ctx, o);
     ctx.restore();
   };
@@ -1164,6 +1175,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     const L = (GR.bloom && GR.bloom.active) ? R.bloomL : R.art;
     ctx.drawImage(L.cv, -R.S / 2, -R.S / 2, R.S, R.S);
     if (o.fx && GR.beat) GR.beat.drawArt(ctx, L.cv, R.S);
+    if (GR.dance) GR.dance.draw(ctx);   // objects set to dance to the music
     if (GR.live && GR.live.draw) GR.live.draw(ctx, o);  // live shape (no handles in exports)
     if (GR.bloom && GR.bloom.active) GR.bloom.drawHead(ctx);
     if (GR.eq && GR.state.eq) GR.eq.draw(ctx, o.overlay ? (R.frameRect() || o).w : o.w, o.overlay ? (R.frameRect() || o).h : o.h);
@@ -1228,7 +1240,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   };
 
   /* effective ops = what is on screen: after last clear, minus cleared layers, visible only, bottom to top */
-  H.eff = function () {
+  H.eff = function (all) {
     const ops = H.ops; let s = 0;
     for (let i = ops.length - 1; i >= 0; i--) if (ops[i].t === 'c') { s = i + 1; break; }
     const lc = {}, dead = {}; for (let i = s; i < ops.length; i++) { if (ops[i].t === 'lc') lc[ops[i].l] = i; else if (ops[i].t === 'x') ops[i].ids.forEach(id => dead[id] = 1); }
@@ -1238,7 +1250,8 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
       const top = ops[i]; if (top.t === 'lc') continue;
       const list = top.t === 'x' ? (top.add || []) : [top];   // a selection edit can leave behind the parts of a stroke it split
       for (const o of list) {
-        if (dead[o.id]) continue; const l = layerOf(o);
+        if (dead[o.id]) continue; if (o.dn && !all) continue; const l = layerOf(o);   // dancing objects live on their own layer (see dance.js)
+        
         if (lc[l] !== undefined && i < lc[l]) continue; if (!vis[l]) continue;
         out.push([rank[l] == null ? 1 : rank[l], i, o]);
       }
@@ -1284,6 +1297,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
       i = j;
     }
     R.resetCtx(R.art.ctx);
+    if (GR.dance) GR.dance.dirty();
   };
 
   /* op was already painted on the raster by the caller */
@@ -1328,8 +1342,8 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   };
   H.reset = function () { H.load([]); };
 
-  H.bloomOps = () => H.eff();
-  H.hasArt = () => H.eff().length > 0;
+  H.bloomOps = () => H.eff(true);
+  H.hasArt = () => H.eff(true).length > 0;
   H.serialize = () => JSON.stringify(H.ops, (k, v) => k[0] === '_' ? undefined : v);
 
   function changed(silent) { GR.emit('history', silent); R.dirty(); }
@@ -1372,17 +1386,18 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   function paintTo(n) { // make bloom layer show units [0,n)
     n = Math.max(0, Math.min(B.total, n));
     const ctx = R.bloomL.ctx;
-    if (n < B.drawn) { R.resetCtx(ctx); R.clearLayer(R.bloomL); B.drawn = 0; B.head = null; B.sub = null; }
+    if (n < B.drawn) { R.resetCtx(ctx); R.clearLayer(R.bloomL); B.drawn = 0; B.head = null; B.sub = null; GR.dance.bloomReset(); }
     let subDirty = false;
     while (B.drawn < n) {
       const oi = opAt(B.drawn), op = B.list[oi], u = B.drawn - B.starts[oi], l = H.layerOf(op), a = H.alphaOf(l);
+      if (op.dn) { GR.dance.bloomUnit(op, u); B.head = op.t === 's' ? { op, u } : null; B.drawn++; continue; }   // a dancing object paints on its own layer
       if (a < 1) { if (!B.sub || B.sub.l !== l) { if (B.sub && subDirty) recompose(); startSub(l, a); } R.drawUnit(B.subTmp.ctx, op, u); subDirty = true; }
       else { if (B.sub) { if (subDirty) recompose(); B.sub = null; subDirty = false; } R.drawUnit(ctx, op, u); }
       B.head = op.t === 's' ? { op, u } : null;
       B.drawn++;
     }
     if (B.sub && subDirty) { R.resetCtx(B.subTmp.ctx); recompose(); }
-    R.resetCtx(ctx);
+    R.resetCtx(ctx); GR.dance.bloomFlush();
   }
 
   /* ---- song sync: Bloom can play the imported track and stretch itself to fit a reel length ---- */
@@ -1438,12 +1453,12 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (B.loop) { B.L = L; B.hold = holdFor(d1); }
     else { const tl = B.targetLen(); if (tl) { B.speed = GR.clamp(B.dur / tl, .03, 8); GR.state.bloomSpeed = B.speed; } }
     GR.audio.ensure(); musicTo(B.startAt, !!music());
-    buildWarp(); B.t = 0;
+    buildWarp(); B.t = 0; GR.dance.bloomBegin(B.list);
     B.active = true; B.playing = true; B.pos = 0; B.drawn = 0; B.head = null; B.sub = null;
     R.resetCtx(R.bloomL.ctx); R.clearLayer(R.bloomL);
     GR.emit('bloom'); R.dirty(); return true;
   };
-  B.stop = function () { B.active = false; B.playing = false; if (B.musicOn && music()) music().el.pause(); B.musicOn = false; GR.emit('bloom'); GR.emit('music'); R.dirty(); };
+  B.stop = function () { if (B.active) GR.dance.bloomEnd(); B.active = false; B.playing = false; if (B.musicOn && music()) music().el.pause(); B.musicOn = false; GR.emit('bloom'); GR.emit('music'); R.dirty(); };
   B.toggle = function () {
     if (B.loop ? B.elapsed >= B.L : B.pos >= B.total) { if (B.loop) B.restart(); else { B.pos = 0; B.t = 0; B.playing = true; paintTo(0); musicTo(B.startAt, !!music()); } }
     else { B.playing = !B.playing; if (B.musicOn && music()) { if (B.playing) { GR.audio.routeMusic(); music().el.play().catch(() => {}); } else music().el.pause(); GR.emit('music'); } }
@@ -1488,7 +1503,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (!B.active || !B.head || (!B.playing && B.pos >= B.total)) return;
     const { op, u } = B.head, p = op.pts[Math.min(u + 1, op.pts.length - 1)];
     const n = Math.max(1, op.sym | 0), col = op.rainbow ? '#ffffff' : op.color;
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.save(); GR.dance.xfOp(ctx, op); ctx.globalCompositeOperation = 'lighter';
     for (let k = 0; k < n; k++) for (let m = 0; m < (op.mirror ? 2 : 1); m++) {
       const a = k * GR.TAU / n, c = Math.cos(a), s = Math.sin(a), py = m ? -p[1] : p[1];
       const x = p[0] * c - py * s, y = p[0] * s + py * c, rad = 22 + op.size * 1.2;
@@ -2837,6 +2852,102 @@ GR.LOOKS = [
 </script>
 <script>
 'use strict';
+/* Dance: a lassoed object can be set to move to the music (the live beat meter).
+   Ops of a dancing object carry  dn = { id, style, amt, px, py }  (px,py = its pivot).
+   They are kept out of the still art layer, painted on their own layer, and that layer is drawn
+   every frame with a beat-driven move / turn / scale. Bloom paints them in step with the rest,
+   and recordings pick them up because they are part of the scene. */
+(function () {
+  const { R, H } = GR;
+  const D = GR.dance = {
+    STYLES: [['groove', 'Groove'], ['bounce', 'Bounce'], ['pulse', 'Pulse'], ['sway', 'Sway'], ['spin', 'Spin'], ['orbit', 'Orbit'], ['shake', 'Shake']],
+    MAX: 4, pre: null, preview: false,
+  };
+  const KEYS = D.STYLES.map(s => s[0]);
+  const pool = new Map();   // dancer id -> { dn, layer }
+  let isDirty = true, bloomMode = false;
+  const sig = { pulse: 0, lv: 0, t: 0, spin: 0, orb: 0, live: false };
+
+  D.clean = function (d) {
+    if (!d || typeof d !== 'object' || d.id == null) return null;
+    const style = KEYS.includes(d.style) ? d.style : 'groove', amt = GR.clamp(Number(d.amt) || .6, .1, 1);
+    return { id: String(d.id).slice(0, 24), style, amt, px: Number(d.px) || 0, py: Number(d.py) || 0 };
+  };
+  D.dirty = () => { isDirty = true; R.dirty(); };
+  D.count = function () { const ids = new Set(); for (const o of H.eff(true)) if (o.dn) { const d = D.clean(o.dn); if (d) ids.add(d.id); } return ids.size; };
+
+  /* ---- beat signal, updated once per frame ---- */
+  D.update = function (dt) {
+    const A = GR.audio, BT = GR.beat, playing = A.musicPlaying(), real = playing || !!A.micOn;
+    let pulse = 0, lv = 0;
+    if (real) { pulse = BT.pulse; lv = Math.min(1, BT.level * 1.5); sig.t = playing && A.music ? A.music.el.currentTime : sig.t + dt; sig.live = true; }
+    else if (D.pre || D.preview) { sig.t += dt; pulse = Math.exp(-6 * ((sig.t * 2) % 1)); lv = .45 + .2 * Math.sin(sig.t * 1.3); sig.live = true; }   // a stand-in 120 bpm groove, for previewing
+    else sig.live = false;
+    sig.pulse = pulse; sig.lv += (lv - sig.lv) * Math.min(1, dt * 12);
+    sig.spin += dt * (.6 + 5 * sig.lv + 3 * pulse); sig.orb += dt * (1 + 2 * sig.lv);
+  };
+  /* does the scene need redrawing every frame because something is dancing? */
+  D.live = () => (pool.size > 0 || !!D.pre) && (sig.live || sig.lv > .01 || sig.pulse > .01);
+
+  /* ---- the move itself ---- */
+  D.xf = function (ctx, style, amt, px, py) {
+    if (!sig.live && sig.lv < .01 && sig.pulse < .01) return;   // at rest
+    const p = sig.pulse, lv = sig.lv, t = sig.t; let dx = 0, dy = 0, rot = 0, sc = 1;
+    switch (style) {
+      case 'bounce': dy = -amt * (75 * p + 38 * lv); sc = 1 + amt * .05 * p; break;
+      case 'pulse': sc = 1 + amt * (.38 * p + .22 * lv); break;
+      case 'sway': rot = amt * .38 * Math.sin(t * 2.2) * (.35 + lv * 1.2); dx = amt * 46 * Math.sin(t * 1.1) * (.3 + lv); break;
+      case 'spin': rot = sig.spin * amt; break;
+      case 'orbit': { const r = amt * (46 + 95 * lv); dx = Math.cos(sig.orb * amt * 1.6) * r; dy = Math.sin(sig.orb * amt * 1.6) * r; break; }
+      case 'shake': dx = amt * 30 * p * Math.sin(t * 70); dy = amt * 18 * p * Math.cos(t * 53); rot = amt * .06 * p * Math.sin(t * 61); break;
+      default: dy = -amt * (56 * p + 30 * lv); rot = amt * .22 * Math.sin(t * 2.2) * (.4 + lv); sc = 1 + amt * (.16 * p + .08 * lv);   // groove
+    }
+    ctx.translate(px + dx, py + dy); ctx.rotate(rot); ctx.scale(sc, sc); ctx.translate(-px, -py);
+  };
+  D.xfOp = function (ctx, op) { const d = op && op.dn && D.clean(op.dn); if (d) D.xf(ctx, d.style, d.amt, d.px, d.py); };
+
+  /* ---- per-dancer layers ---- */
+  function free(e) { try { e.layer.cv.width = 1; e.layer.cv.height = 1; } catch (x) {} }
+  function entry(id) { let e = pool.get(id); if (!e) { e = { dn: null, layer: R.makeLayer() }; pool.set(id, e); } return e; }
+  function wipe(e) { R.resetCtx(e.layer.ctx); R.clearLayer(e.layer); R.resetCtx(e.layer.ctx); }
+  function groupsOf(ops) {
+    const g = new Map();
+    for (const o of ops) { if (!o.dn) continue; const d = D.clean(o.dn); if (!d) continue; if (!g.has(d.id)) { if (g.size >= D.MAX) continue; g.set(d.id, { dn: d, ops: [] }); } g.get(d.id).ops.push(o); }
+    return g;
+  }
+  function renderStatic() {
+    isDirty = false;
+    const g = groupsOf(H.eff(true));
+    for (const [id, e] of pool) if (!g.has(id)) { free(e); pool.delete(id); }
+    for (const [id, gr] of g) { const e = entry(id); e.dn = gr.dn; wipe(e); for (const o of gr.ops) R.drawOp(e.layer.ctx, o); R.resetCtx(e.layer.ctx); }
+  }
+  D.draw = function (ctx) {
+    if (!bloomMode && isDirty) renderStatic();
+    if (!pool.size) return;
+    for (const e of pool.values()) {
+      if (!e.dn) continue;
+      ctx.save(); D.xf(ctx, e.dn.style, e.dn.amt, e.dn.px, e.dn.py);
+      ctx.drawImage(e.layer.cv, -R.S / 2, -R.S / 2, R.S, R.S); ctx.restore();
+    }
+  };
+
+  /* ---- Bloom: dancer strokes are painted into their own layers, in step with the rest ---- */
+  D.bloomBegin = function (list) {
+    bloomMode = true;
+    for (const e of pool.values()) free(e); pool.clear();
+    for (const [id, gr] of groupsOf(list)) { const e = entry(id); e.dn = gr.dn; wipe(e); }
+  };
+  D.bloomReset = function () { for (const e of pool.values()) wipe(e); };
+  D.bloomUnit = function (op, u) { const d = D.clean(op.dn), e = d && pool.get(d.id); if (e) R.drawUnit(e.layer.ctx, op, u); };
+  D.bloomFlush = function () { for (const e of pool.values()) R.resetCtx(e.layer.ctx); };
+  D.bloomEnd = function () { bloomMode = false; isDirty = true; R.dirty(); };
+
+  GR.on('resize', () => { for (const e of pool.values()) free(e); pool.clear(); isDirty = true; });
+})();
+
+</script>
+<script>
+'use strict';
 /* UI: icons, toolbars, popovers, wheels, gallery, help, focus mode. */
 (function () {
   const { $, state: st, R, H, clamp } = GR;
@@ -3041,14 +3152,14 @@ GR.LOOKS = [
   ui.setSize = (v) => { sizeS.value = clamp(v, 2, 48); sizeS.oninput(); };
 
   /* ---------- popovers ---------- */
-  const pops = ['colorPop', 'bgPopover', 'audioPop', 'layerPop', 'brushPop', 'looksPop', 'overlayPop'];
-  const popBtns = ['btnWheel', 'btnBG', 'btnOverlay', 'btnAudio', 'btnLayers', 'btnBrush', 'btnLooks', 'txtColor', 'shInk', 'shFill'];
-  ui.closePops = () => { pops.forEach(id => $(id).classList.remove('on')); popBtns.forEach(id => $(id).classList.remove('on')); $('popScrim').classList.remove('on'); };
+  const pops = ['colorPop', 'bgPopover', 'audioPop', 'layerPop', 'brushPop', 'looksPop', 'overlayPop', 'dancePop'];
+  const popBtns = ['btnWheel', 'btnBG', 'btnOverlay', 'lsDance', 'btnAudio', 'btnLayers', 'btnBrush', 'btnLooks', 'txtColor', 'shInk', 'shFill'];
+  ui.closePops = () => { pops.forEach(id => $(id).classList.remove('on')); popBtns.forEach(id => $(id).classList.remove('on')); $('popScrim').classList.remove('on'); if (GR.dance && GR.dance.pre) { GR.dance.pre = null; R.dirty(); } };
   // fit a popover above the dock (and above any open tool bar) with no scrolling: scale it down if the screen is short
   ui.fitPop = function (el) {
     el.style.transform = 'translateX(-50%)';
     const dock = $('bottomDock').getBoundingClientRect(); let base = dock.top - 10;
-    ['shapeBar', 'textBar'].forEach(id => { const b = $(id); if (b.classList.contains('on')) base = Math.min(base, b.getBoundingClientRect().top - 8); });
+    ['shapeBar', 'textBar', 'lassoBar'].forEach(id => { const b = $(id); if (b.classList.contains('on')) base = Math.min(base, b.getBoundingClientRect().top - 8); });
     el.style.bottom = Math.max(8, window.innerHeight - base) + 'px';
     const top = $('topBar').getBoundingClientRect().bottom + 8, availH = base - top, availW = window.innerWidth - 16;
     const f = Math.max(.5, Math.min(1, availH / el.offsetHeight, availW / el.offsetWidth));
@@ -3286,6 +3397,32 @@ GR.LOOKS = [
   $('shFillTog').onclick = () => { st.shapeFillOn = !st.shapeFillOn; $('shFillTog').setAttribute('aria-pressed', st.shapeFillOn); if (GR.live && GR.live.shape) GR.live.shape.fillOn = st.shapeFillOn; R.dirty(); };
   $('shRot').oninput = (e) => { if (GR.live && GR.live.shape) { GR.live.shape.rot = +e.target.value; R.dirty(); } $('shRotOut').textContent = e.target.value + '\u00b0'; };
   $('shSize').oninput = (e) => { if (GR.live && GR.live.shape) { GR.live.shape.s = +e.target.value; R.dirty(); } $('shSizeOut').textContent = e.target.value; };
+  /* dance: pick a move and strength, preview it on the selection, then keep it */
+  const dn = { style: 'groove', amt: .6 };
+  function dnSync() {
+    document.querySelectorAll('#dnChips button').forEach(b => { b.classList.toggle('on', b.dataset.k === dn.style); b.setAttribute('aria-pressed', String(b.dataset.k === dn.style)); });
+    $('dnAmt').value = Math.round(dn.amt * 100);
+    if (GR.dance.pre) GR.dance.pre = { style: dn.style, amt: dn.amt };
+    R.dirty();
+  }
+  GR.dance.STYLES.forEach(([k, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.k = k; b.textContent = n; b.onclick = () => { dn.style = k; dnSync(); }; $('dnChips').appendChild(b); });
+  $('dnAmt').oninput = (e) => { dn.amt = e.target.value / 100; dnSync(); };
+  $('lsDance').onclick = () => {
+    const s = GR.live.shape; if (!s || s.t !== 'ls') return;
+    if ($('dancePop').classList.contains('on')) { ui.closePops(); return; }
+    if (s.dn) { dn.style = s.dn.style; dn.amt = s.dn.amt; }
+    openPop('dancePop', 'lsDance'); GR.dance.pre = { style: dn.style, amt: dn.amt }; dnSync();
+    $('dnGo').textContent = s.dn ? 'Update dance' : 'Make it dance'; $('dnStop').hidden = !s.dn;
+    const playing = GR.audio.musicPlaying() || GR.audio.micOn;
+    $('dnNote').textContent = playing ? 'Moving to your music now.' : 'Previewing with a steady beat. Your music takes over when it plays.';
+    ui.fitPop($('dancePop'));
+  };
+  $('dnGo').onclick = () => {
+    if (!GR.live.lassoDance(dn.style, dn.amt)) return;
+    ui.closePops(); ui.dismissBar();
+    GR.toast(GR.audio.musicPlaying() ? 'Dancing to your music.' : 'It dances when music plays. Add a song in Audio, then press Bloom.', 3600);
+  };
+  $('dnStop').onclick = () => { GR.live.lassoStopDance(); ui.closePops(); ui.dismissBar(); GR.toast('Stopped dancing.', 1800); };
   $('lsDup').onclick = () => GR.live.lassoDuplicate();
   $('lsDel').onclick = () => { GR.live.lassoDelete(); ui.dismissBar(); GR.toast('Deleted. Undo brings it back.', 1800); };
   $('lsDone').onclick = () => { if (GR.live.shape) { GR.live.commit(); ui.dismissBar(); } };
@@ -3978,13 +4115,14 @@ GR.LOOKS = [
     const add = (x, y, m) => { x0 = Math.min(x0, x - m); x1 = Math.max(x1, x + m); y0 = Math.min(y0, y - m); y1 = Math.max(y1, y + m); };
     items.forEach(o => { if (o.t === 's') o.pts.forEach(q => add(q[0], q[1], o.size * .6 + 4)); else { const e = R.ext(o); add(o.x, o.y, Math.max(e.hw, e.hh)); } });
     const gx = (x0 + x1) / 2, gy = (y0 + y1) / 2;
-    return { t: 'ls', id: GR.uid(), items, origIds, rmOp, gx, gy, x: gx, y: gy, hw: Math.max(20, (x1 - x0) / 2), hh: Math.max(20, (y1 - y0) / 2), k: 1, rot: 0 };
+    return { t: 'ls', id: GR.uid(), items, origIds, rmOp, dn: null, dn0: null, gx, gy, x: gx, y: gy, hw: Math.max(20, (x1 - x0) / 2), hh: Math.max(20, (y1 - y0) / 2), k: 1, rot: 0 };
   }
   function lsBake(s) {
     const a = s.rot * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), k = s.k, clip = clipNow();
     const T = (x, y) => { const dx = (x - s.gx) * k, dy = (y - s.gy) * k; return [s.x + dx * c - dy * sn, s.y + dx * sn + dy * c]; };
     return s.items.map(o => {
       const n = stripKeys({ ...o, id: GR.uid(), clip });
+      if (s.dn) n.dn = { ...s.dn, px: +s.x.toFixed(1), py: +s.y.toFixed(1) }; else delete n.dn;   // a dancing object keeps dancing around its new centre
       if (o.t === 's') { n.seed = o.seed || o.id; n.size = +(o.size * k).toFixed(2); n.pts = o.pts.map(q => { const t = T(q[0], q[1]); return [+t[0].toFixed(1), +t[1].toFixed(1), q[2], +(q[3] * k).toFixed(1)]; }); }
       else { const t = T(o.x, o.y); n.x = +t[0].toFixed(1); n.y = +t[1].toFixed(1); n.rot = (o.rot || 0) + s.rot; if (o.t === 'sh') { n.s = o.s * k; n.lw = o.lw * k; } else n.size = o.size * k; }
       return n;
@@ -3994,18 +4132,26 @@ GR.LOOKS = [
   const popRm = (s) => { if (s.rmOp && H.ops[H.ops.length - 1] === s.rmOp) { H.popLast(); return true; } return false; };
   function lsFinish(s) {
     live.shape = null; const popped = popRm(s);
-    if (!(popped && lsSame(s))) H.commit({ t: 'x', id: GR.uid(), l: s.items[0].l, ids: popped || !s.rmOp ? s.origIds : [], add: lsBake(s) });
+    if (!(popped && lsSame(s) && s.dn === s.dn0)) H.commit({ t: 'x', id: GR.uid(), l: s.items[0].l, ids: popped || !s.rmOp ? s.origIds : [], add: lsBake(s) });
     GR.audio.chime('shape'); GR.ui.syncShapeBar(); R.dirty();
   }
   function lsRestore() { const s = live.shape; live.shape = null; popRm(s); GR.ui.syncShapeBar(); R.dirty(); GR.emit('history', true); }
   live.lassoDelete = function () { const s = live.shape; if (!s || s.t !== 'ls') return; live.shape = null; if (!s.rmOp) { GR.ui.syncShapeBar(); R.dirty(); return; } GR.ui.syncShapeBar(); R.dirty(); GR.emit('history', true); };
   live.lassoDuplicate = function () {
     const s = live.shape; if (!s || s.t !== 'ls') return; const baked = lsBake(s); lsFinish(s);
-    const items = baked.map(o => { const n = stripKeys({ ...o, id: GR.uid() }); if (n.t === 's') { n.seed = o.seed; n.pts = n.pts.map(q => [q[0] + 36, q[1] + 36, q[2], q[3]]); } else { n.x += 36; n.y += 36; } return n; });
+    const items = baked.map(o => { const n = stripKeys({ ...o, id: GR.uid() }); delete n.dn; if (n.t === 's') { n.seed = o.seed; n.pts = n.pts.map(q => [q[0] + 36, q[1] + 36, q[2], q[3]]); } else { n.x += 36; n.y += 36; } return n; });
     live.shape = mkGroup(items, [], null); live.shape.items.forEach(o => { delete o.clip; }); GR.ui.syncShapeBar(); R.dirty();
   };
+  /* give the selection a dance (or change it), then put it back as ordinary ops carrying the dance */
+  live.lassoDance = function (style, amt) {
+    const s = live.shape; if (!s || s.t !== 'ls') return false;
+    if (!s.dn && GR.dance.count() >= GR.dance.MAX) { GR.toast('Up to ' + GR.dance.MAX + ' objects can dance at once. Select one and tap Stop dancing first.', 3600); return false; }
+    s.dn = GR.dance.clean({ id: s.dn ? s.dn.id : 'd' + GR.uid(), style, amt, px: s.x, py: s.y });
+    lsFinish(s); return true;
+  };
+  live.lassoStopDance = function () { const s = live.shape; if (!s || s.t !== 'ls') return; s.dn = null; lsFinish(s); };
   function lassoSelect(poly) {
-    const eff = H.eff(), items = [], ids = [];
+    const eff = H.eff(true), items = [], ids = [];
     for (const o of eff) {
       if (o.t === 's') {
         if (o.tool === 'eraser' || !o.pts.length) continue;
@@ -4022,7 +4168,10 @@ GR.LOOKS = [
     if (!items.length) return false;
     items.forEach(o => { delete o.clip; });
     const rm = { t: 'x', id: GR.uid(), l: items[0].l, ids }; H.commit(rm);
-    live.shape = mkGroup(items, ids, rm); GR.ui.syncShapeBar(); R.dirty();
+    live.shape = mkGroup(items, ids, rm);
+    const dns = items.map(o => o.dn && GR.dance.clean(o.dn));   // all one dancer? then the dance travels with the selection
+    if (dns.every(d => d && d.id === dns[0].id)) live.shape.dn = live.shape.dn0 = dns[0];
+    GR.ui.syncShapeBar(); R.dirty();
     GR.toast(items.length + (items.length === 1 ? ' item' : ' items') + ' selected. Drag to move, use the corners to resize and the pink dot to turn.', 3600);
     return true;
   }
@@ -4244,8 +4393,8 @@ GR.LOOKS = [
   function frame(now) {
     const dt = Math.min(.1, (now - last) / 1000); last = now;
     if (window.innerWidth !== R.VW || window.innerHeight !== R.VH) R.resize();   // iPad Safari can change the window size without telling us
-    GR.bloom.tick(dt); GR.motion.update(dt); GR.beat.update(dt); GR.emit('beat-tick');
-    if (R.takeDirty() || GR.bloom.playing || GR.motion.on || GR.exp.recOn || (GR.beat.active() && GR.beat.pulse > .02) || (GR.lyrics && GR.lyrics.live())) { R.renderDisplay(); }
+    GR.bloom.tick(dt); GR.motion.update(dt); GR.beat.update(dt); GR.dance.update(dt); GR.emit('beat-tick');
+    if (R.takeDirty() || GR.bloom.playing || GR.motion.on || GR.exp.recOn || (GR.beat.active() && GR.beat.pulse > .02) || GR.dance.live() || (GR.lyrics && GR.lyrics.live())) { R.renderDisplay(); }
     if (GR.exp.recOn) GR.exp.recFrame();
     requestAnimationFrame(frame);
   }
