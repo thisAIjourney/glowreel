@@ -577,7 +577,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 15:04 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 15:12 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -2100,7 +2100,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (tmp) H.ops.push(tmp);
     try { return {
       id: id || GR.uid(), name: name || 'Untitled', ts: Date.now(), thumb: thumb(),
-      bg: { ...st.bg }, frame: st.frame ? { ...st.frame } : null, eq: st.eq || null, transparent: st.transparent, aspect: st.aspect, layers: JSON.stringify(GR.layers), layer: st.layer,
+      bg: { ...st.bg }, frame: st.frame ? { ...st.frame } : null, eq: st.eq || null, eqPal: st.eqPal || null, preset: st.preset ? { ...st.preset } : null, transparent: st.transparent, aspect: st.aspect, layers: JSON.stringify(GR.layers), layer: st.layer,
       bloom: { speed: st.bloomSpeed, segments: H.bloomOps().reduce((n, o) => n + R.unitCount(o), 0) },
       ops: H.serialize(), extra: S.extras(),
     }; } finally { if (tmp) H.ops.pop(); }
@@ -2109,6 +2109,8 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (GR.live && GR.live.shape) GR.live.cancel();
     const st = GR.state;
     st.bg = { color: rec.bg.color, pattern: rec.bg.pattern }; st.transparent = !!rec.transparent; st.frame = GR.frames ? GR.frames.clean(rec.frame) : null; st.eq = GR.eq ? GR.eq.clean(rec.eq) : null;
+    st.eqPal = rec.eqPal && GR.PALETTES[rec.eqPal] ? rec.eqPal : null;
+    st.preset = rec.preset && typeof rec.preset.id === 'string' ? { id: rec.preset.id.slice(0, 24), pal: rec.preset.pal && GR.PALETTES[rec.preset.pal] ? rec.preset.pal : null } : null;
     if (rec.bloom && rec.bloom.speed) GR.bloom.setSpeed(rec.bloom.speed);
     let ops = []; try { ops = typeof rec.ops === 'string' ? JSON.parse(rec.ops) : rec.ops; } catch (e) { ops = []; }
     let layers = null; try { layers = rec.layers ? JSON.parse(rec.layers) : null; } catch (e) {}
@@ -2225,7 +2227,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
       } },
     { id: 'p-blank', name: 'Blank Midnight', mode: 'draw', sym: 1, mirror: false, bg: { color: '#0b1030', pattern: 'dots' }, build() { return []; } },
   ];
-  S.presetRec = function (p) { return { id: p.id, name: p.name, bg: p.bg, eq: p.eq || null, transparent: false, ops: JSON.stringify(p.build()) }; };
+  S.presetRec = function (p) { return { id: p.id, name: p.name, bg: p.bg, eq: p.eq || null, preset: { id: p.id, pal: null }, transparent: false, ops: JSON.stringify(p.build().map(o => ({ ...o, oc: o.color, or: !!o.rainbow }))) }; };
   S.presetThumb = function (p) {
     const c = document.createElement('canvas'); c.width = c.height = 240; const x = c.getContext('2d');
     x.setTransform(240 / 760, 0, 0, 240 / 760, 120, 120);
@@ -2734,7 +2736,11 @@ GR.LOOKS = [
     }
     const pw = w * .8, ph = h * .44, x0 = -pw / 2, base = h * .3, pitch = pw / N, bw = pitch * .74, rowH = ph / ROWS, sh = rowH * .72;
     ctx.save();
-    const mine = GR.state.color || '#3df5ff';
+    const mine = GR.state.color || '#3df5ff', P = !still && scheme !== 'mine' && GR.state.eqPal && GR.PALETTES[GR.state.eqPal];
+    const palCol = (f) => {   // clean bands of the palette's own colors, no muddy blends
+      let c = P[Math.min(P.length - 1, Math.floor(Math.max(0, Math.min(.999, f)) * P.length))];
+      const rgb = GR.hex2rgb(c), lum = (rgb[0] + rgb[1] + rgb[2]) / 765; return lum < .45 ? GR.mix(c, '#ffffff', (.45 - lum) * 1.3) : c;
+    }, rgba = (c, a) => { const q = GR.hex2rgb(c); return `rgba(${q[0] | 0},${q[1] | 0},${q[2] | 0},${a})`; };
     for (let i = 0; i < N; i++) {
       const gi = grow(i); if (gi < .01) continue;
       const lit = Math.round(cur[i] * ROWS), pr = Math.min(ROWS - 1, Math.round(peak[i] * ROWS));
@@ -2743,6 +2749,7 @@ GR.LOOKS = [
         const hue = hueAt(scheme, i, rr), on = r < lit, isPk = r === pr && pr >= lit;
         let core, glow, dim;
         if (scheme === 'mine') { core = mine; glow = mine; dim = 'rgba(255,255,255,.07)'; }
+        else if (P) { const hx = palCol(scheme === 'level' ? rr : i / (N - 1)); core = hx; glow = rgba(hx, .15); dim = rgba(hx, .09); }
         else { core = hsl(hue, 58, 1); glow = hsl(hue, 55, .15); dim = hsl(hue, 45, .09); }
         if (on || isPk) {
           ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = scheme === 'mine' ? .22 : 1; ctx.fillStyle = glow;
@@ -2927,7 +2934,36 @@ GR.LOOKS = [
     GR.PALETTES[p].forEach(c => { const b = document.createElement('button'); b.className = 'cdot'; b.style.background = c; b.setAttribute('aria-label', c); b.onclick = () => { setTarget(c); ui.pushRecent(c); }; cp.appendChild(b); });
     GR.emit('layout');
   };
-  $('paletteSelect').onchange = (e) => ui.setPalette(e.target.value);
+  /* ---------- recolor a starter preset with any palette, and switch back to its original colors ---------- */
+  const HEX = /^#[0-9a-fA-F]{6}$/, isWhite = (c) => Math.min.apply(null, GR.hex2rgb(c)) > 215;
+  function syncPresetOpt() {
+    const sel = $('paletteSelect'); let o = sel.querySelector('option[value="original"]');
+    if (st.preset && !GR.H.ops.some(x => x.oc)) { st.preset = null; st.eqPal = null; }
+    if (st.preset) {
+      if (!o) { o = document.createElement('option'); o.value = 'original'; o.textContent = 'Original colors'; sel.insertBefore(o, sel.firstChild); }
+      sel.value = st.preset.pal || 'original';
+    } else if (o) { if (sel.value === 'original') sel.value = st.palette; o.remove(); }
+  }
+  ui.syncPresetOpt = syncPresetOpt;
+  ui.recolorPreset = function (pal) {
+    if (!st.preset) return;
+    const P = pal && GR.PALETTES[pal], ops = GR.H.ops.filter(o => o.oc && HEX.test(o.oc)), uniq = [];
+    const key = (o, i) => o.or ? 'rb' + i : o.oc;   // rainbow-ink strokes have no single color: give each its own palette color
+    ops.forEach((o, i) => { const k = key(o, i); if ((o.or || !isWhite(o.oc)) && !uniq.includes(k)) uniq.push(k); });
+    ops.forEach((o, i) => {
+      if (!P) { o.color = o.oc; o.rainbow = !!o.or; return; }
+      if (!o.or && isWhite(o.oc)) { o.color = o.oc; return; }
+      o.color = P[uniq.indexOf(key(o, i)) % P.length]; o.rainbow = false;
+    });
+    st.preset = { id: st.preset.id, pal: P ? pal : null }; st.eqPal = P ? pal : null;
+    GR.H.reconfig(); R.dirty(); GR.store.scheduleAuto(); syncPresetOpt();
+    GR.toast(P ? 'Preset recolored. Pick \u201cOriginal colors\u201d to switch back.' : 'Original colors restored', 2600);
+  };
+  $('paletteSelect').onchange = (e) => {
+    const v = e.target.value;
+    if (v === 'original') return ui.recolorPreset(null);
+    ui.setPalette(v); if (st.preset) ui.recolorPreset(v);
+  };
   $('btnRainbow').onclick = () => { st.rainbow = !st.rainbow; $('btnRainbow').setAttribute('aria-pressed', st.rainbow); if (GR.live && GR.live.shape) { GR.live.shape.rainbow = st.rainbow; R.dirty(); } };
   const sizeS = $('sizeSlider');
   sizeS.oninput = () => { st.size = +sizeS.value; $('sizeOut').textContent = st.size; if (GR.live && GR.live.shape) { GR.live.shape.lw = st.size; R.dirty(); } };
@@ -3231,7 +3267,7 @@ GR.LOOKS = [
     let armed = 0;
     open.onclick = () => {
       if (GR.unsaved && H.ops.length && !armed) { open.textContent = 'Replace?'; armed = setTimeout(() => { armed = 0; open.textContent = 'Open'; }, 2500); return; }
-      clearTimeout(armed); GR.store.apply(preset ? GR.store.presetRec(rec) : rec); GR.unsaved = false; gal.classList.remove('on'); GR.toast('Opened ' + rec.name);
+      clearTimeout(armed); GR.store.apply(preset ? GR.store.presetRec(rec) : rec); GR.unsaved = false; gal.classList.remove('on'); GR.toast(preset ? 'Opened ' + rec.name + '. Pick a palette (lower left) to recolor it.' : 'Opened ' + rec.name, preset ? 3600 : 2200);
     };
     act.appendChild(open);
     if (!preset) {
@@ -3379,6 +3415,7 @@ GR.LOOKS = [
 
   ui.syncAll = function () {
     if (ui.syncEq) ui.syncEq();
+    if (ui.syncPresetOpt) ui.syncPresetOpt();
     ui.setColor(st.color, true); ui.setSize(st.size);
     $('canvasAspectSelect').value = st.aspect; $('bgPrev').style.background = st.bg.color; $('bgHex').textContent = st.bg.color; bgWheel.set(st.bg.color); $('bgLight').value = Math.round(bgWheel.l);
     markPresets(); markPatterns(); if (ui.paintFrameTiles) ui.paintFrameTiles(); syncTrans(); markPacks(); markShapes(); ui.syncShapeBar(); syncBloom(); renderLayers(); fillTextBar();
@@ -3664,7 +3701,7 @@ GR.LOOKS = [
     return {
       id, name: String(r.name || 'Restored canvas').slice(0, 40), ts: Number(r.ts) || Date.now(),
       thumb: typeof r.thumb === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(r.thumb) ? r.thumb : '',
-      bg, frame: GR.frames ? GR.frames.clean(r.frame) : null, eq: GR.eq ? GR.eq.clean(r.eq) : null, transparent: !!r.transparent, aspect: typeof r.aspect === 'string' ? r.aspect.slice(0, 8) : 'full',
+      bg, frame: GR.frames ? GR.frames.clean(r.frame) : null, eq: GR.eq ? GR.eq.clean(r.eq) : null, eqPal: typeof r.eqPal === 'string' && GR.PALETTES[r.eqPal] ? r.eqPal : null, preset: r.preset && typeof r.preset.id === 'string' ? { id: r.preset.id.slice(0, 24), pal: typeof r.preset.pal === 'string' && GR.PALETTES[r.preset.pal] ? r.preset.pal : null } : null, transparent: !!r.transparent, aspect: typeof r.aspect === 'string' ? r.aspect.slice(0, 8) : 'full',
       layers: typeof r.layers === 'string' ? r.layers : undefined, layer: Number.isFinite(r.layer) ? r.layer : 1,
       bloom: r.bloom && typeof r.bloom === 'object' ? { speed: Number(r.bloom.speed) || .25, segments: Number(r.bloom.segments) || 0 } : undefined,
       ops, extra: GR.store.cleanExtras(r.extra) || undefined,
