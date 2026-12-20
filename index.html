@@ -569,7 +569,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 00:34 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 00:39 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -3727,7 +3727,7 @@ GR.LOOKS = [
   try {
     const auto = await GR.store.loadAuto();
     if (auto) GR.store.apply(auto);
-    else { const p = GR.store.PRESETS[0]; GR.store.apply(GR.store.presetRec(p)); if (!(GR.tour && GR.tour.maybe())) GR.toast('Draw with the Pencil, or press Bloom', 3200); }
+    else { GR.H.reset(); if (!(GR.tour && GR.tour.maybe())) GR.toast('Draw with the Pencil, or press Bloom', 3200); }
   } catch (e) { console.error(e); }
   GR.unsaved = false;
   if (GR.tour) GR.tour.bind();
