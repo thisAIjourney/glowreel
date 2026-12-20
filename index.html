@@ -304,6 +304,8 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
 #galleryModal .saverow{margin-bottom:8px}
 #galleryModal h3{margin:8px 0}
 
+details.more{margin-top:12px}details.more summary{cursor:pointer;font-weight:700;font-size:12.5px;color:var(--mute);padding:8px 0;list-style:none}details.more summary::-webkit-details-marker{display:none}details.more summary::before{content:"\25B8  "}details.more[open] summary::before{content:"\25BE  "}
+
 </style>
 </head>
 <body>
@@ -518,13 +520,24 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
       <div class="row" style="margin-top:8px;justify-content:space-between"><span class="hexout" id="beatCount">No beats marked</span><button class="chip on" id="beatSnap" aria-pressed="true">Bloom snaps to beats</button></div>
     </section>
     <section data-p="reel" hidden>
+      <h4>Song clip</h4>
+      <p class="note" id="clipNote">Add your music first. Then tap the waveform to pick the part of the song Bloom should use.</p>
+      <div id="clipBox" hidden>
+        <canvas id="clipCv" aria-label="Song waveform. Drag the pink handles to choose a clip." style="width:100%;height:84px;display:block;border-radius:12px;background:rgba(255,255,255,.05);touch-action:none"></canvas>
+        <div class="row" style="margin-top:6px"><span class="hexout" id="clipOut"></span></div>
+        <div class="row" style="margin-top:8px"><button class="chip" id="clipPrev">&#9654; Preview</button><button class="chip" id="clipClear">Use whole song</button></div>
+        <div class="row" style="margin-top:8px"><button class="chip on" id="clipFit" aria-pressed="true">Bloom finishes with the clip</button></div>
+        <p class="note" id="clipHint"></p>
+      </div>
       <p class="note" style="margin-top:12px">Bloom replays your drawing. Match it to your song, then tap Reel in the Bloom bar to record.</p>
       <div class="row" style="margin-top:12px"><button class="chip on" id="bloomMusicTog" aria-pressed="true">Play song with Bloom</button></div>
+      <details class="more"><summary>More timing options</summary>
       <div class="row" style="margin-top:12px;justify-content:space-between"><span class="hexout">Reel length</span>
-        <select id="reelLen" aria-label="Reel length"><option value="manual">Use Bloom speed</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option><option value="song">Whole song</option></select></div>
+        <select id="reelLen" aria-label="Reel length"><option value="manual">Use Bloom speed</option><option value="15">15 sec</option><option value="30">30 sec</option><option value="60">60 sec</option><option value="song">Whole song</option><option value="clip" disabled hidden>Song clip</option></select></div>
       <div class="row" style="margin-top:12px"><button class="chip" id="bloomLoopTog" aria-pressed="false">Repeat Bloom to fill the length</button></div>
       <p class="note" id="loopNote">Off: Bloom stretches to fit the length. On: Bloom keeps your speed and replays until the length (or the whole song) is filled.</p>
       <label class="lbl">Start song at <output id="startOut" class="hexout">0:00</output><input type="range" id="startAt" min="0" max="100" value="0" aria-label="Song start position"></label>
+      </details>
     </section>
     <section data-p="sound" hidden>
       <h4>Tap sounds</h4>
@@ -613,7 +626,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b style="text-decoration:underline">Keys</b>: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button> · <button class="linkbtn" id="penCheck">Pen check</button></p>
         <button class="pill main" id="updBtn" style="width:100%;height:60px;font-size:24px;font-weight:800;margin:10px 0 4px">Check for update</button>
-        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-20 22:29 UTC</p>
+        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-20 22:40 UTC</p>
         </div>
     </div>
   </div></div>
@@ -1435,6 +1448,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   function musicTo(sec, play) {
     const m = music(); if (!m || !B.withMusic) return;
     try { m.el.currentTime = Math.max(0, sec); } catch (e) {}
+    if (GR.audio.fade && GR.audio.fadeF !== 1) GR.audio.fade(1);
     if (play) { GR.audio.routeMusic(); GR.audio.ensure(); m.el.play().catch(() => {}); } B.musicOn = !!play; GR.emit('music');
   }
   B.syncMusic = function () { if (B.active && B.musicOn) { const [c] = B.clock(); musicTo(B.startAt + c, B.playing); } };
@@ -1476,7 +1490,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     R.resetCtx(R.bloomL.ctx); R.clearLayer(R.bloomL);
     GR.emit('bloom'); R.dirty(); return true;
   };
-  B.stop = function () { if (B.active) GR.dance.bloomEnd(); B.active = false; B.playing = false; if (B.musicOn && music()) music().el.pause(); B.musicOn = false; GR.emit('bloom'); GR.emit('music'); R.dirty(); };
+  B.stop = function () { if (B.active) GR.dance.bloomEnd(); B.active = false; B.playing = false; if (B.musicOn && music()) music().el.pause(); B.musicOn = false; if (GR.audio.fade && GR.audio.fadeF !== 1) GR.audio.fade(1); GR.emit('bloom'); GR.emit('music'); R.dirty(); };
   B.toggle = function () {
     if (B.loop ? B.elapsed >= B.L : B.pos >= B.total) { if (B.loop) B.restart(); else { B.pos = 0; B.t = 0; B.playing = true; paintTo(0); musicTo(B.startAt, !!music()); } }
     else { B.playing = !B.playing; if (B.musicOn && music()) { if (B.playing) { GR.audio.routeMusic(); music().el.play().catch(() => {}); } else music().el.pause(); GR.emit('music'); } }
@@ -1496,10 +1510,11 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   B.progress = () => B.loop && B.active ? (B.L ? B.elapsed / B.L : 0) : (B.total ? B.pos / B.total : 0);
   B.clock = function () { const d = B.dur / B.speed; if (B.loop && B.active) return [B.elapsed, B.L]; return [B.active ? B.t : (B.total ? B.pos / B.total : 0) * d, d]; };
 
+  function clipFade(left) { const a = GR.audio; if (!a.fade || !B.musicOn) return; if (GR.clip && GR.clip.on && left < .8) a.fade(Math.max(0, left / .8)); else if (a.fadeF !== undefined && a.fadeF !== 1) a.fade(1); }
   function tickLoop(dt, d) {
     const t0 = B.t, c0 = B.cycle; setElapsed(B.elapsed + dt);
     if (B.cycle === c0 && B.marks.length && B.musicOn && GR.beat) for (const mk of B.marks) if (mk > t0 && mk <= B.t) { GR.beat.pulse = 1; GR.beat.last = performance.now(); break; }
-    paintTo(Math.floor(B.pos));
+    paintTo(Math.floor(B.pos)); clipFade(B.L - B.elapsed);
     if (GR.audio) GR.audio.bloomNote(B.total ? B.pos / B.total : 0, B.head);
     if (B.elapsed >= B.L) { B.playing = false; if (B.musicOn && music()) { music().el.pause(); GR.emit('music'); } GR.emit('bloom'); if (GR.exp.reelAuto) GR.exp.reelDone(); }
     GR.emit('bloom-tick'); R.dirty();
@@ -1510,7 +1525,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     const d = B.dur / B.speed, t0 = B.t; B.t = Math.min(d, B.t + dt);
     B.pos = B.t >= d ? B.total : Math.min(B.total, warpP(B.t));
     if (B.marks.length && B.musicOn && GR.beat) for (const mk of B.marks) if (mk > t0 && mk <= B.t) { GR.beat.pulse = 1; GR.beat.last = performance.now(); break; }
-    paintTo(Math.floor(B.pos));
+    paintTo(Math.floor(B.pos)); clipFade(d - B.t);
     if (GR.audio) GR.audio.bloomNote(B.progress(), B.head);
     if (B.pos >= B.total) { B.playing = false; if (B.musicOn && music()) { music().el.pause(); GR.emit('music'); } GR.emit('bloom'); if (GR.exp.reelAuto) GR.exp.reelDone(); }
     GR.emit('bloom-tick'); R.dirty();
@@ -2176,7 +2191,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     const m = A && A.music;
     if (m && m.beats && m.beats.length) out.beats = { name: m.name, dur: +(A.musicDuration() || 0).toFixed(2), beats: m.beats.map(b => +b.toFixed(3)), auto: !!m.beatsAuto };
     else if (GR.pendingBeats) out.beats = GR.pendingBeats;
-    if (B) out.reel = { len: B.reelLen, loop: !!B.loopFill, start: +(B.startAt || 0).toFixed(2), music: !!B.withMusic };
+    if (B) out.reel = { clip: GR.clip ? GR.clip.save() : null, len: B.reelLen, loop: !!B.loopFill, start: +(B.startAt || 0).toFixed(2), music: !!B.withMusic };
     return out;
   };
   S.cleanExtras = function (x) {
@@ -2186,7 +2201,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
       const bt = x.beats.beats.slice(0, 6000).map(Number).filter(v => Number.isFinite(v) && v >= 0 && v < 36000);
       if (bt.length) out.beats = { name: String(x.beats.name || '').slice(0, 120), dur: num(x.beats.dur, 0, 36000, 0), beats: bt, auto: !!x.beats.auto };
     }
-    if (x.reel && typeof x.reel === 'object') { const r = x.reel; out.reel = { len: (r.len === 'manual' || r.len === 'song') ? r.len : ([15, 30, 60].includes(Number(r.len)) ? Number(r.len) : 'manual'), loop: !!r.loop, start: num(r.start, 0, 36000, 0), music: r.music !== false }; }
+    if (x.reel && typeof x.reel === 'object') { const r = x.reel; out.reel = { clip: (r.clip && Number.isFinite(+r.clip.a) && Number.isFinite(+r.clip.b) && +r.clip.b > +r.clip.a) ? { a: num(r.clip.a, 0, 36000, 0), b: num(r.clip.b, 0, 36000, 0), fit: r.clip.fit !== false } : null, len: (r.len === 'manual' || r.len === 'song') ? r.len : (Number.isFinite(Number(r.len)) && Number(r.len) >= 1 && Number(r.len) <= 3600 ? Number(r.len) : 'manual'), loop: !!r.loop, start: num(r.start, 0, 36000, 0), music: r.music !== false }; }
     return out;
   };
   S.tryPendingBeats = function () {
@@ -2204,6 +2219,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (x && x.reel) {
       B.reelLen = x.reel.len; B.loopFill = x.reel.loop; B.startAt = x.reel.start; B.withMusic = x.reel.music;
       const rl = $('reelLen'); if (rl) rl.value = String(B.reelLen);
+      if (GR.clip) GR.clip.restore(x.reel.clip);
       const lt = $('bloomLoopTog'); if (lt) { lt.classList.toggle('on', B.loopFill); lt.setAttribute('aria-pressed', B.loopFill); }
       const mt = $('bloomMusicTog'); if (mt) { mt.classList.toggle('on', B.withMusic); mt.setAttribute('aria-pressed', B.withMusic); }
       const d = GR.audio && GR.audio.musicDuration(), sa = $('startAt'); if (sa) { sa.value = d ? Math.round(B.startAt / d * 100) : 0; const so = $('startOut'); if (so) so.textContent = Math.floor(B.startAt / 60) + ':' + String(Math.floor(B.startAt % 60)).padStart(2, '0'); }
@@ -3328,6 +3344,148 @@ GR.LOOKS = [
 </script>
 <script>
 'use strict';
+/* Song clip: pick the part of an imported song that Bloom (and the Reel) should use.
+   It drives Bloom's existing "start song at" and "reel length", so everything downstream just works. */
+(function () {
+  const GR = window.GR, $ = GR.$, A = GR.audio, B = GR.bloom;
+  const C = GR.clip = { on: false, a: 0, b: 0, fit: true, seq: -1, busy: false };
+  const MIN = 2, BINS = 640;
+  const dur = () => A.musicDuration();
+  const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') + '.' + String(Math.floor((t % 1) * 10));
+  const bloomLen = () => B.dur / (B.speed || 1);
+
+  async function peaksFor(file) {
+    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!Ctx) return null;
+    const buf = await file.arrayBuffer(), oc = new Ctx(1, 8000, 8000);
+    const ab = await new Promise((res, rej) => { const p = oc.decodeAudioData(buf, res, rej); if (p && p.catch) p.catch(rej); });
+    const ch = ab.numberOfChannels, n = ab.length, out = new Float32Array(BINS), per = n / BINS;
+    for (let k = 0; k < ch; k++) { const d = ab.getChannelData(k); for (let i = 0; i < BINS; i++) { let m = 0; const s = Math.floor(i * per), e = Math.min(n, Math.floor((i + 1) * per)), st = Math.max(1, Math.floor((e - s) / 400)); for (let j = s; j < e; j += st) { const v = Math.abs(d[j]); if (v > m) m = v; } if (m > out[i]) out[i] = m; } }
+    let mx = 0; for (let i = 0; i < BINS; i++) if (out[i] > mx) mx = out[i]; if (mx > 0) for (let i = 0; i < BINS; i++) out[i] /= mx;
+    return out;
+  }
+
+  /* the end of the clip in the current mode */
+  C.end = function () { const d = dur(); return C.fit ? C.b : Math.min(d || C.a + bloomLen(), C.a + bloomLen()); };
+
+  C.apply = function () {
+    const d = dur(); if (!C.on) return;
+    B.startAt = C.a; B.reelLen = C.fit ? +(C.b - C.a).toFixed(2) : 'manual';
+    const rl = $('reelLen'); if (rl) rl.value = 'clip';
+    const sa = $('startAt'); if (sa && d) { sa.value = Math.round(C.a / d * 100); const so = $('startOut'); if (so) so.textContent = mmss(C.a); }
+    C.sync();
+  };
+  C.set = function (a, b) { const d = dur(); if (!d) return; C.a = GR.clamp(a, 0, Math.max(0, d - MIN)); C.b = GR.clamp(b, C.a + MIN, d); C.on = true; C.apply(); };
+  C.clear = function () { if (!C.on) return; C.on = false; C.stopPreview(); const rl = $('reelLen'); if (rl && rl.value === 'clip') { B.reelLen = 'manual'; rl.value = 'manual'; } C.sync(); };
+  C.restore = function (c) {
+    if (!c) { C.on = false; C.sync(); return; }
+    C.a = c.a; C.b = c.b; C.fit = c.fit !== false; C.on = true;
+    const rl = $('reelLen'); if (rl) rl.value = 'clip'; C.sync();
+  };
+  C.save = () => C.on ? { a: +C.a.toFixed(2), b: +C.b.toFixed(2), fit: C.fit } : null;
+
+  /* ---------- preview ---------- */
+  let prevT = 0;
+  C.previewing = () => !!prevT;
+  C.stopPreview = function () { if (!prevT) return; clearInterval(prevT); prevT = 0; const m = A.music; if (m && !B.active) try { m.el.pause(); } catch (e) {} GR.emit('music'); C.sync(); };
+  C.preview = function () {
+    const m = A.music; if (!m || !dur()) return GR.toast('Add your music first');
+    if (prevT) return C.stopPreview();
+    if (A.musicPlaying()) m.el.pause();
+    const a = C.on ? C.a : 0, b = C.on ? C.end() : Math.min(dur(), 10);
+    A.ensure(); A.routeMusic(); try { m.el.currentTime = a; } catch (e) {}
+    m.el.play().catch(() => GR.toast('Could not play that file'));
+    prevT = setInterval(() => {
+      if (B.active || !$('clipBox') || $('clipBox').offsetParent === null) { C.stopPreview(); return; }
+      if (m.el.currentTime >= b - .02 || m.el.currentTime < a - .5) try { m.el.currentTime = a; } catch (e) {}
+      C.draw();
+    }, 40);
+    GR.emit('music'); C.sync();
+  };
+
+  /* ---------- waveform ---------- */
+  const cv = () => $('clipCv');
+  C.draw = function () {
+    const c = cv(); if (!c || !c.offsetParent) return;
+    const m = A.music, d = dur(), pk = m && m.peaks, dpr = Math.min(2, window.devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight;
+    if (!W) return; if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+    const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+    if (!d) return;
+    const a = C.on ? C.a : 0, b = C.on ? C.end() : d, xa = a / d * W, xb = b / d * W, mid = H / 2;
+    if (pk) { const bw = W / BINS; for (let i = 0; i < BINS; i++) { const px = i * bw, inside = px + bw > xa && px < xb, h = Math.max(1.5, pk[i] * (H - 16)); x.fillStyle = inside ? '#3df5ff' : 'rgba(150,165,210,.38)'; x.fillRect(px, mid - h / 2, Math.max(1, bw - .6), h); } }
+    else { x.fillStyle = 'rgba(150,165,210,.5)'; x.font = '12px system-ui'; x.fillText('Reading the song…', 12, mid + 4); }
+    if (C.on) {
+      x.fillStyle = 'rgba(61,245,255,.12)'; x.fillRect(xa, 0, xb - xa, H);
+      [[xa, 1], [xb, -1]].forEach(([px, s], i) => { x.fillStyle = i && !C.fit ? 'rgba(255,61,216,.55)' : '#ff3dd8'; x.fillRect(px - (s > 0 ? 0 : 3), 0, 3, H); x.beginPath(); x.arc(px + (s > 0 ? 1.5 : -1.5), mid, 11, 0, Math.PI * 2); x.fill(); x.fillStyle = '#fff'; x.fillRect(px + (s > 0 ? 1.5 : -1.5) - 1.5, mid - 5, 3, 10); });
+    }
+    if (m && (C.previewing() || A.musicPlaying())) { const px = m.el.currentTime / d * W; x.fillStyle = '#fff'; x.fillRect(px - 1, 0, 2, H); }
+  };
+  C.sync = function () {
+    const d = dur(), has = !!d, box = $('clipBox'); if (!box) return;
+    box.hidden = !has; $('clipNote').hidden = has;
+    if (has) {
+      const a = C.on ? C.a : 0, b = C.on ? C.end() : d;
+      $('clipOut').textContent = C.on ? `${mmss(a)} \u2192 ${mmss(b)}  \u00b7  ${(b - a).toFixed(1)} s. Drag the pink handles to adjust.` : 'Using the whole song';
+      $('clipPrev').textContent = C.previewing() ? '\u25a0 Stop' : '\u25b6 Preview';
+      $('clipClear').disabled = !C.on;
+      $('clipFit').classList.toggle('on', C.fit); $('clipFit').setAttribute('aria-pressed', C.fit); $('clipFit').textContent = C.fit ? 'Bloom finishes with the clip' : 'Bloom keeps its own speed';
+      $('clipHint').textContent = !C.on ? '' : C.fit ? 'Bloom speeds up or slows down so the drawing ends right as your clip ends.' : 'The clip ends when the drawing finishes.';
+    }
+    C.draw();
+  };
+
+  function ptr(e) { const r = cv().getBoundingClientRect(); return GR.clamp((e.clientX - r.left) / r.width, 0, 1) * dur(); }
+  function wire() {
+    const c = cv(); if (!c) return; let drag = null;
+    c.addEventListener('pointerdown', (e) => {
+      const d = dur(); if (!d) return; e.preventDefault(); const t = ptr(e);
+      if (!C.on) { const half = Math.min(10, d / 2); C.fit = C.fit !== false; C.set(GR.clamp(t - half / 2, 0, d - half), GR.clamp(t - half / 2, 0, d - half) + half); }
+      const r = c.getBoundingClientRect(), px = (e.clientX - r.left), xa = C.a / d * r.width, xb = C.end() / d * r.width;
+      const da = Math.abs(px - xa), db = Math.abs(px - xb);
+      if (Math.min(da, db) > 30 && px > xa && px < xb) drag = { k: 'move', off: t - C.a, len: C.b - C.a };
+      else drag = { k: da <= db || !C.fit && db < 30 && da < db ? 'a' : (C.fit ? 'b' : 'a') };
+      if (!C.fit && drag.k === 'b') drag.k = 'a';
+      try { c.setPointerCapture(e.pointerId); } catch (er) {}
+      if (drag.k === 'move' && !C.fit) drag = { k: 'move', off: t - C.a, len: bloomLen() };
+      c.dispatchEvent(new PointerEvent('pointermove', { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId }));
+    });
+    c.addEventListener('pointermove', (e) => {
+      if (!drag) return; const d = dur(), t = ptr(e);
+      if (drag.k === 'a') { const end = C.fit ? C.b : C.a + bloomLen(); const na = GR.clamp(t, 0, Math.max(0, (C.fit ? C.b - MIN : d - bloomLen()))); C.set(na, C.fit ? C.b : na + bloomLen()); }
+      else if (drag.k === 'b') C.set(C.a, Math.max(C.a + MIN, t));
+      else { const len = drag.len, na = GR.clamp(t - drag.off, 0, Math.max(0, d - len)); C.set(na, na + len); }
+      if (C.previewing()) { const m = A.music; try { if (m.el.currentTime < C.a || m.el.currentTime > C.end()) m.el.currentTime = C.a; } catch (er) {} }
+    });
+    const up = () => { drag = null; };
+    c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    $('clipPrev').onclick = C.preview;
+    $('clipClear').onclick = () => { C.clear(); GR.toast('Using the whole song'); };
+    $('clipFit').onclick = () => { C.fit = !C.fit; if (C.on) { if (C.fit) C.b = GR.clamp(C.a + Math.max(MIN, bloomLen()), C.a + MIN, dur()); C.apply(); } else C.sync(); };
+    window.addEventListener('resize', () => C.draw());
+  }
+
+  /* a new song: read its waveform; keep a saved clip only if it still fits */
+  let lastSeq = -1;
+  GR.on('music', async () => {
+    const m = A.music, d = dur();
+    if (m && d && A.musicSeq !== lastSeq) {
+      lastSeq = A.musicSeq; C.stopPreview();
+      if (C.on && C.b > d + .5) { C.on = false; const rl = $('reelLen'); if (rl && rl.value === 'clip') { rl.value = 'manual'; B.reelLen = 'manual'; } }
+      const seq = A.musicSeq;
+      try { const pk = await peaksFor(m.file); if (A.music === m && seq === A.musicSeq) m.peaks = pk; } catch (e) { m.peaks = null; }
+    }
+    C.sync();
+  });
+  GR.on('bloom', () => { if (C.on && !C.fit) C.sync(); });
+  setInterval(() => { if (C.on && !C.fit && cv() && cv().offsetParent) C.sync(); else if (cv() && cv().offsetParent && (A.musicPlaying() || C.previewing())) C.draw(); }, 250);
+  wire(); C.sync();
+
+  /* gentle fade at the end of a clip, so the song doesn't stop dead */
+  A.fade = function (f) { const m = A.music; if (!m || !m.gain) return; const v = ($('mp3Vol') ? +$('mp3Vol').value : 70) / 100; m.gain.gain.value = v * GR.clamp(f, 0, 1); A.fadeF = f; };
+})();
+
+</script>
+<script>
+'use strict';
 /* UI: icons, toolbars, popovers, wheels, gallery, help, focus mode. */
 (function () {
   const { $, state: st, R, H, clamp } = GR;
@@ -4045,9 +4203,9 @@ GR.LOOKS = [
     t.classList.toggle('on', on); t.setAttribute('aria-pressed', on);
     if (on && bl.reelLen === 'manual') { bl.reelLen = GR.audio.musicDuration() ? 'song' : 30; $('reelLen').value = String(bl.reelLen); GR.toast('Repeating to fill ' + (bl.reelLen === 'song' ? 'the whole song' : '30 seconds') + '. Change Reel length above if you like.', 3200); }
   };
-  $('reelLen').onchange = (e) => { const v = e.target.value; B0().reelLen = (v === 'manual' || v === 'song') ? v : +v; };
+  $('reelLen').onchange = (e) => { const v = e.target.value; if (GR.clip) { GR.clip.on = false; GR.clip.stopPreview(); GR.clip.sync(); } B0().reelLen = (v === 'manual' || v === 'song') ? v : +v; };
   const mmss = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-  $('startAt').oninput = (e) => { const d = GR.audio.musicDuration(); B0().startAt = d * e.target.value / 100; $('startOut').textContent = mmss(B0().startAt); };
+  $('startAt').oninput = (e) => { if (GR.clip && GR.clip.on) { GR.clip.on = false; GR.clip.stopPreview(); if ($('reelLen').value === 'clip') { $('reelLen').value = 'manual'; B0().reelLen = 'manual'; } GR.clip.sync(); } const d = GR.audio.musicDuration(); B0().startAt = d * e.target.value / 100; $('startOut').textContent = mmss(B0().startAt); };
   GR.on('music', () => { const d = GR.audio.musicDuration(); $('startAt').disabled = !d; });
   GR.on('beat-tick', () => {
     if (!$('audioPop').classList.contains('on')) return;
