@@ -266,6 +266,12 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
 .lookopt canvas{height:auto!important;aspect-ratio:240/130}
 @media (max-width:900px){#btnLooks{padding:0 10px}#btnLooks .lk{display:none}}
 @media (max-width:780px){#btnLayers small,#btnBloom small{display:none}}
+#frameList{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.frameopt{display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 2px 4px;border-radius:12px;background:rgba(255,255,255,.05);border:1.5px solid transparent;color:var(--ink);min-width:0}
+.frameopt .ftile{display:grid;place-items:center;width:100%;height:58px}
+.frameopt canvas{border-radius:4px;display:block;max-width:100%}
+.frameopt small{font-size:10.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.frameopt.on{border-color:var(--cy);background:linear-gradient(180deg,rgba(61,245,255,.16),rgba(255,61,216,.12))}
 
 </style>
 </head>
@@ -409,6 +415,9 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <div class="chips" id="bgPatterns"></div>
       </div>
       <div>
+        <h4>Frame</h4>
+        <div id="frameList"></div>
+        <div class="row" style="margin-top:8px"><button class="chip" id="frameTint" aria-pressed="false">Use my color</button></div>
         <h4>Export</h4>
         <div class="row"><button class="chip" id="transTog" aria-pressed="false">Transparent export</button></div>
         <h4>Tracing overlay</h4>
@@ -514,6 +523,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Select</b>: tap any shape, caption or closed outline you drew to move it, resize it (corner dots), rotate it (top dot), recolor it or delete it. Delete or Backspace also removes it.</p>
         <p><b>Layers</b> (Back, Middle, Front): hide, reorder or clear each one. Bloom reveals them in order.</p>
         <p><b>Shape</b>: drag to draw one, then drag its body to move, corner dots to resize, top dot to rotate. Tap any shape to select it again, and tap the trash to delete it. Use the Line and Fill swatches to color it.</p>
+        <p><b>Frames</b> live in BG. Pick a border and it fits whatever shape you choose in the top bar. It shows up in saved images and reels, and your drawing stays inside it.</p>
         <p><b>Looks</b> are one-tap starting points: pick one and your palette, brush and background change to match. Your drawing stays as it is.</p>
         <p><b>Brushes</b> opens 14 neon brushes, including Spark, Spray, Beads, Electric, Comet, Snowfall, Stars, Hearts, Fireflies, Ribbon, Dashed, Flicker, Bubbles and Fireworks.</p>
         <p><b>Palettes</b> include a Christmas set (red, green, gold, white, ice blue, pink) and a USA set (red, white and blue shades).</p>
@@ -525,7 +535,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Export</b> makes a PNG. Turn on Transparent export in BG for sticker-style PNGs.</p>
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
-        <p class="note" id="verNote">GlowReel build 2026-12-19 23:59 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 00:07 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -1096,6 +1106,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (o.fx && GR.beat) GR.beat.drawArt(ctx, L.cv, R.S);
     if (GR.live && GR.live.draw) GR.live.draw(ctx, o);  // live shape (no handles in exports)
     if (GR.bloom && GR.bloom.active) GR.bloom.drawHead(ctx);
+    if (GR.frames && GR.state.frame) { const fr = o.overlay ? R.frameRect() : null; GR.frames.draw(ctx, fr ? fr.w : o.w, fr ? fr.h : o.h); }
     ctx.restore();
   };
 
@@ -1956,7 +1967,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (tmp) H.ops.push(tmp);
     try { return {
       id: id || GR.uid(), name: name || 'Untitled', ts: Date.now(), thumb: thumb(),
-      bg: { ...st.bg }, transparent: st.transparent, aspect: st.aspect, layers: JSON.stringify(GR.layers), layer: st.layer,
+      bg: { ...st.bg }, frame: st.frame ? { ...st.frame } : null, transparent: st.transparent, aspect: st.aspect, layers: JSON.stringify(GR.layers), layer: st.layer,
       bloom: { speed: st.bloomSpeed, segments: H.bloomOps().reduce((n, o) => n + R.unitCount(o), 0) },
       ops: H.serialize(),
     }; } finally { if (tmp) H.ops.pop(); }
@@ -1964,7 +1975,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   S.apply = function (rec) {
     if (GR.live && GR.live.shape) GR.live.cancel();
     const st = GR.state;
-    st.bg = { color: rec.bg.color, pattern: rec.bg.pattern }; st.transparent = !!rec.transparent;
+    st.bg = { color: rec.bg.color, pattern: rec.bg.pattern }; st.transparent = !!rec.transparent; st.frame = GR.frames ? GR.frames.clean(rec.frame) : null;
     if (rec.bloom && rec.bloom.speed) GR.bloom.setSpeed(rec.bloom.speed);
     let ops = []; try { ops = typeof rec.ops === 'string' ? JSON.parse(rec.ops) : rec.ops; } catch (e) { ops = []; }
     let layers = null; try { layers = rec.layers ? JSON.parse(rec.layers) : null; } catch (e) {}
@@ -2177,6 +2188,123 @@ GR.LOOKS = [
   { id: 'silk',    name: 'Pastel Silk',      note: 'Soft flowing ribbons',                palette: 'pastel',    tool: 'ribbon',    size: 9,  bg: { color: '#1a1426', pattern: 'gradient' } },
   { id: 'fly',     name: 'Firefly Garden',   note: 'Little lights drifting in the dark',  palette: 'neon',      tool: 'fireflies', size: 9,  bg: { color: '#050f08', pattern: 'solid' }, color: 2 },
 ];
+
+</script>
+<script>
+'use strict';
+/* Frames: decorative borders drawn over the finished scene, sized to the selected aspect ratio.
+   They are not strokes: they can't be erased, they appear in exports and reels, and they never move your drawing. */
+(function () {
+  const F = GR.frames = {}, mix = GR.mix, TAU = Math.PI * 2;
+  const rr = (c, x, y, w, h, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+  const glow = (c, col, blur, lw, al) => { c.shadowColor = col; c.shadowBlur = blur; c.strokeStyle = col; c.lineWidth = lw; c.globalAlpha = al == null ? 1 : al; };
+  const plain = (c) => { c.shadowBlur = 0; c.shadowColor = 'transparent'; c.globalAlpha = 1; };
+  const RAINBOW = ['#ff3b3b', '#ff9f1a', '#ffe81a', '#3bff6b', '#2fb7ff', '#a24bff'];
+
+  F.LIST = [
+    { id: 'neon', name: 'Neon Line', col: '#3df5ff',
+      draw(c, w, h, m, col) {
+        const i1 = m * .04, i2 = m * .068, r = m * .05;
+        rr(c, i1, i1, w - 2 * i1, h - 2 * i1, r); glow(c, col, m * .035, m * .012); c.stroke(); c.stroke();
+        plain(c); c.strokeStyle = mix(col, '#ffffff', .8); c.lineWidth = m * .004; c.stroke();
+        rr(c, i2, i2, w - 2 * i2, h - 2 * i2, r * .6); glow(c, mix(col, '#ff3dd8', .6), m * .02, m * .005, .7); c.stroke(); plain(c);
+      } },
+    { id: 'corners', name: 'Corners', col: '#ffd84d',
+      draw(c, w, h, m, col) {
+        const o = m * .05, L = m * .17, hl = mix(col, '#ffffff', .8);
+        rr(c, o, o, w - 2 * o, h - 2 * o, m * .01); glow(c, col, m * .01, m * .003, .4); c.stroke();
+        c.lineCap = 'round'; c.lineJoin = 'round';
+        [[o, o, 1, 1], [w - o, o, -1, 1], [o, h - o, 1, -1], [w - o, h - o, -1, -1]].forEach(([x, y, sx, sy]) => {
+          c.beginPath(); c.moveTo(x + sx * L, y); c.lineTo(x, y); c.lineTo(x, y + sy * L); glow(c, col, m * .035, m * .018); c.stroke();
+          plain(c); c.strokeStyle = hl; c.lineWidth = m * .006; c.stroke();
+          c.fillStyle = hl; c.beginPath(); c.arc(x + sx * (L + m * .03), y, m * .006, 0, TAU); c.arc(x, y + sy * (L + m * .03), m * .006, 0, TAU); c.fill();
+        });
+      } },
+    { id: 'film', name: 'Film Strip', col: '#3df5ff',
+      draw(c, w, h, m, col) {
+        const t = m * .115, horiz = w >= h, hole = t * .44, hh = t * .3, gap = t * .8;
+        const bars = horiz ? [[0, 0, w, t], [0, h - t, w, t]] : [[0, 0, t, h], [w - t, 0, t, h]];
+        c.fillStyle = '#0a0a10'; bars.forEach(([x, y, bw, bh]) => c.fillRect(x, y, bw, bh));
+        c.fillStyle = '#efece2';
+        bars.forEach(([x, y, bw, bh]) => {
+          const len = horiz ? bw : bh, n = Math.max(3, Math.floor(len / gap)), pad = (len - n * gap) / 2 + (gap - (horiz ? hole : hh)) / 2;
+          for (let i = 0; i < n; i++) { const p = pad + i * gap; horiz ? rr(c, x + p, y + (t - hh) / 2, hole, hh, hh * .25) : rr(c, x + (t - hole) / 2, y + p, hh, hole, hh * .25); c.fill(); }
+        });
+        c.lineWidth = m * .004; bars.forEach(([x, y, bw, bh]) => {
+          glow(c, col, m * .012, m * .004, .9); c.beginPath();
+          if (horiz) { const ey = y === 0 ? t : y; c.moveTo(0, ey); c.lineTo(w, ey); } else { const ex = x === 0 ? t : x; c.moveTo(ex, 0); c.lineTo(ex, h); }
+          c.stroke();
+        }); plain(c);
+      } },
+    { id: 'polaroid', name: 'Polaroid', col: '#f5f0e4',
+      draw(c, w, h, m, col) {
+        const s = m * .06, b = m * .2, fill = col === '#f5f0e4' ? col : mix(col, '#ffffff', .86);
+        c.fillStyle = fill; c.beginPath(); c.rect(0, 0, w, h); c.rect(s, s, w - 2 * s, h - s - b); c.fill('evenodd');
+        c.strokeStyle = 'rgba(0,0,0,.32)'; c.lineWidth = m * .006; c.strokeRect(s, s, w - 2 * s, h - s - b);
+        c.strokeStyle = 'rgba(0,0,0,.14)'; c.lineWidth = m * .003; c.strokeRect(m * .004, m * .004, w - m * .008, h - m * .008);
+      } },
+    { id: 'lights', name: 'String Lights', col: null,
+      draw(c, w, h, m, col, pal) {
+        const cols = pal, edges = [[0, 0, w, 0, 0, 1], [w, 0, w, h, -1, 0], [w, h, 0, h, 0, -1], [0, h, 0, 0, 1, 0]];
+        let k = 0; c.lineCap = 'round';
+        edges.forEach(([x0, y0, x1, y1, nx, ny]) => {
+          const full = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / full, uy = (y1 - y0) / full, cm = m * .06, len = full - 2 * cm, inset = m * .03, n = Math.max(2, Math.round(len / (m * .42))), seg = len / n, sag = m * .05;
+          const pt = (t) => { const s = t * len, j = Math.min(n - 1, Math.floor(s / seg)), q = (s - j * seg) / seg, d = inset + sag * 4 * q * (1 - q); return [x0 + ux * (cm + s) + nx * d, y0 + uy * (cm + s) + ny * d]; };
+          c.beginPath(); for (let i = 0; i <= 160; i++) { const p = pt(i / 160); i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); }
+          c.strokeStyle = '#3a4a40'; c.lineWidth = m * .0045; c.stroke();
+          const nb = Math.max(4, Math.round(len / (m * .085)));
+          for (let i = 0; i <= nb; i++) {
+            const t = i / nb, p = pt(t), cc = cols[k++ % cols.length], r = m * .016;
+            c.shadowColor = cc; c.shadowBlur = m * .045; c.fillStyle = cc; c.beginPath(); c.arc(p[0], p[1], r, 0, TAU); c.fill(); c.fill();
+            plain(c); c.fillStyle = mix(cc, '#ffffff', .75); c.beginPath(); c.arc(p[0] - r * .25, p[1] - r * .25, r * .42, 0, TAU); c.fill();
+          }
+        });
+      } },
+    { id: 'rainbow', name: 'Rainbow Edge', col: null,
+      draw(c, w, h, m, col, pal) {
+        const i = m * .045, g = c.createLinearGradient(0, 0, w, h), cs = pal;
+        cs.forEach((x, n) => g.addColorStop(n / (cs.length - 1), x));
+        rr(c, i, i, w - 2 * i, h - 2 * i, m * .06); glow(c, cs[2], m * .04, m * .028, .85); c.strokeStyle = g; c.stroke();
+        plain(c); c.strokeStyle = g; c.lineWidth = m * .028; c.stroke();
+        c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = m * .004; rr(c, i, i, w - 2 * i, h - 2 * i, m * .06); c.stroke();
+      } },
+  ];
+  F.byId = {}; F.LIST.forEach(f => { F.byId[f.id] = f; });
+
+  const paletteFor = (f, tint) => {
+    if (f.id === 'lights') return tint ? [tint, mix(tint, '#ffffff', .55), mix(tint, '#ffd84d', .5), mix(tint, '#ff3dd8', .4)] : ['#ff2a3d', '#14e05a', '#ffd84d', '#2fb7ff', '#ff7ab8'];
+    if (f.id === 'rainbow') return tint ? [tint, mix(tint, '#ff3dd8', .5), mix(tint, '#ffe81a', .5), mix(tint, '#3df5ff', .5), tint] : RAINBOW;
+    return null;
+  };
+  const cache = new Map();
+  /* make(id, w, h, k, tint): a canvas of w*k by h*k showing the frame; cached */
+  F.make = function (id, w, h, k, tint) {
+    const f = F.byId[id]; if (!f) return null;
+    k = Math.min(k, 3000 / Math.max(w, h)); const cw = Math.max(2, Math.ceil(w * k)), ch = Math.max(2, Math.ceil(h * k));
+    const key = id + '|' + cw + 'x' + ch + '|' + (tint || '');
+    let cv = cache.get(key); if (cv) return cv;
+    cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    const c = cv.getContext('2d'); c.scale(cw / w, ch / h);
+    c.save(); f.draw(c, w, h, Math.min(w, h), tint || f.col, paletteFor(f, tint)); c.restore();
+    if (cache.size > 14) cache.clear(); cache.set(key, cv); return cv;
+  };
+  /* draw onto a scene context (origin at the centre) */
+  F.draw = function (ctx, w, h) {
+    const fr = GR.state.frame; if (!fr || !F.byId[fr.id]) return;
+    const m = ctx.getTransform(), sc = Math.max(.25, Math.min(3, Math.hypot(m.a, m.b)));
+    const cv = F.make(fr.id, w, h, sc, fr.color || null); if (!cv) return;
+    ctx.drawImage(cv, -w / 2, -h / 2, w, h);
+  };
+  F.set = function (id, tint) {
+    const st = GR.state;
+    st.frame = id && F.byId[id] ? { id, color: tint || null } : null;
+    GR.R.dirty(); GR.store && GR.store.scheduleAuto();
+  };
+  F.clean = function (x) {   // for saved data: accept only a known id and a plain hex colour
+    if (!x || typeof x !== 'object' || !F.byId[x.id]) return null;
+    return { id: x.id, color: typeof x.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(x.color) ? x.color : null };
+  };
+})();
 
 </script>
 <script>
@@ -2441,7 +2569,7 @@ GR.LOOKS = [
   $('txtColor').onclick = () => ui.openColor('ink', 'txtColor');
   $('shInk').onclick = () => ui.openColor('ink', 'shInk');
   $('shFill').onclick = () => ui.openColor('fill', 'shFill');
-  $('btnBG').onclick = () => togglePop('bgPopover', 'btnBG');
+  $('btnBG').onclick = () => { togglePop('bgPopover', 'btnBG'); if ($('bgPopover').classList.contains('on')) { paintFrameTiles(); ui.fitPop($('bgPopover')); } };
   $('btnAudio').onclick = () => { GR.audio.ensure(); togglePop('audioPop', 'btnAudio'); };
 
   /* ---------- background popover ---------- */
@@ -2456,6 +2584,33 @@ GR.LOOKS = [
   function markPresets() { document.querySelectorAll('#bgPresets .pre').forEach(b => b.style.borderColor = b.dataset.c === st.bg.color ? 'var(--cy)' : ''); }
   GR.BG_PATTERNS.forEach(([k, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.p = k; b.textContent = n; b.onclick = () => { st.bg.pattern = k; markPatterns(); R.dirty(); GR.store.scheduleAuto(); }; $('bgPatterns').appendChild(b); });
   function markPatterns() { document.querySelectorAll('#bgPatterns .chip').forEach(b => b.classList.toggle('on', b.dataset.p === st.bg.pattern)); }
+
+  /* ---------- frames (in the BG popover) ---------- */
+  const frameBox = () => { const a = GR.ASPECTS[st.aspect], ratio = a ? a[0] / a[1] : R.VW / R.VH; let w = 76, h = w / ratio; if (h > 56) { h = 56; w = h * ratio; } return [Math.round(w), Math.round(h)]; };
+  function paintFrameTiles() {
+    const [bw, bh] = frameBox(), tint = st.frame && st.frame.color;
+    document.querySelectorAll('#frameList .frameopt').forEach((b) => {
+      const id = b.dataset.k, c = b.querySelector('canvas'), dpr = 2; c.width = bw * dpr; c.height = bh * dpr; c.style.width = bw + 'px'; c.style.height = bh + 'px';
+      const x = c.getContext('2d'); x.fillStyle = st.bg.color; x.fillRect(0, 0, c.width, c.height);
+      const g = x.createLinearGradient(0, 0, c.width, c.height); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, c.width, c.height);
+      if (id !== 'none') { const cv = GR.frames.make(id, bw * 4, bh * 4, dpr / 4, tint || null); if (cv) x.drawImage(cv, 0, 0, c.width, c.height); }
+      b.classList.toggle('on', (st.frame ? st.frame.id : 'none') === id);
+    });
+    $('frameTint').classList.toggle('on', !!tint); $('frameTint').setAttribute('aria-pressed', !!tint);
+  }
+  const fl = $('frameList');
+  [['none', 'None']].concat(GR.frames.LIST.map(f => [f.id, f.name])).forEach(([k, n]) => {
+    const b = document.createElement('button'); b.className = 'frameopt'; b.dataset.k = k; b.setAttribute('aria-label', n + ' frame');
+    b.innerHTML = '<span class="ftile"><canvas></canvas></span><small>' + n + '</small>';
+    b.onclick = () => { GR.frames.set(k === 'none' ? null : k, (k !== 'none' && $('frameTint').getAttribute('aria-pressed') === 'true') ? st.color : null); paintFrameTiles(); };
+    fl.appendChild(b);
+  });
+  $('frameTint').onclick = () => {
+    const on = $('frameTint').getAttribute('aria-pressed') !== 'true';
+    $('frameTint').classList.toggle('on', on); $('frameTint').setAttribute('aria-pressed', on);
+    if (st.frame) { GR.frames.set(st.frame.id, on ? st.color : null); paintFrameTiles(); }
+  };
+  ui.paintFrameTiles = paintFrameTiles;
   $('transTog').onclick = () => { st.transparent = !st.transparent; syncTrans(); };
   function syncTrans() { $('transTog').classList.toggle('on', st.transparent); $('transTog').setAttribute('aria-pressed', st.transparent); }
   $('overlayFile').onchange = (e) => {
@@ -2690,7 +2845,7 @@ GR.LOOKS = [
   ui.syncAll = function () {
     ui.setColor(st.color, true); ui.setSize(st.size);
     $('canvasAspectSelect').value = st.aspect; $('bgPrev').style.background = st.bg.color; $('bgHex').textContent = st.bg.color; bgWheel.set(st.bg.color); $('bgLight').value = Math.round(bgWheel.l);
-    markPresets(); markPatterns(); syncTrans(); markPacks(); markShapes(); ui.syncShapeBar(); syncBloom(); renderLayers(); fillTextBar();
+    markPresets(); markPatterns(); if (ui.paintFrameTiles) ui.paintFrameTiles(); syncTrans(); markPacks(); markShapes(); ui.syncShapeBar(); syncBloom(); renderLayers(); fillTextBar();
     $('btnUndo').disabled = !H.canUndo(); $('btnRedo').disabled = !H.canRedo(); layout();
   };
 })();
@@ -2913,7 +3068,7 @@ GR.LOOKS = [
     return {
       id, name: String(r.name || 'Restored canvas').slice(0, 40), ts: Number(r.ts) || Date.now(),
       thumb: typeof r.thumb === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(r.thumb) ? r.thumb : '',
-      bg, transparent: !!r.transparent, aspect: typeof r.aspect === 'string' ? r.aspect.slice(0, 8) : 'full',
+      bg, frame: GR.frames ? GR.frames.clean(r.frame) : null, transparent: !!r.transparent, aspect: typeof r.aspect === 'string' ? r.aspect.slice(0, 8) : 'full',
       layers: typeof r.layers === 'string' ? r.layers : undefined, layer: Number.isFinite(r.layer) ? r.layer : 1,
       bloom: r.bloom && typeof r.bloom === 'object' ? { speed: Number(r.bloom.speed) || .25, segments: Number(r.bloom.segments) || 0 } : undefined,
       ops,
