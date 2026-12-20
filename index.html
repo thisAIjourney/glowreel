@@ -340,6 +340,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
     <span class="lsHint">Selected. Drag to move, corners resize, pink dot turns.</span>
     <button class="btn" id="lsDup" aria-label="Duplicate selection" title="Duplicate" data-ico="dup"></button>
     <button class="btn" id="lsDel" aria-label="Delete selection" title="Delete" data-ico="clear"></button>
+    <button class="pill" id="lsRec" aria-label="Record my moves to the music" title="Record your moves while the song plays" style="color:#ff6b6b">&#9679; Record</button>
     <button class="pill" id="lsDance" aria-label="Make the selection dance to the music" title="Dance to the music">&#9835; Dance</button>
     <button class="pill main" id="lsDone">Done</button>
   </div>
@@ -579,6 +580,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Text</b>: tap the canvas, type a caption, pick a font, then drag it, its corner dots (size) or its top dot (rotate). Bloom writes it letter by letter.</p>
         <p><b>Select</b>: draw a loop round several things to grab them together (move, resize, turn, copy or delete). Or tap any shape, caption or closed outline you drew to move it, resize it (corner dots), rotate it (top dot), recolor it or delete it. Delete or Backspace also removes it.</p>
         <p><b>Dance</b>: loop an object with Select, tap <b>&#9835; Dance</b>, pick a move and strength. It then moves to your music, in Bloom and in recordings. Loop it again to change or stop its dance. Up to 4 objects can dance.</p>
+        <p><b>Record</b>: loop an object, tap <b>&#9679; Record</b>, and move it around with your finger or Pencil while your song plays. Tap Stop. It repeats that move with the song, and Bloom replays it.</p>
         <p><b>Layers</b> (Back, Middle, Front): hide, reorder or clear each one. Bloom reveals them in order.</p>
         <p><b>Shape</b>: drag to draw one, then drag its body to move, corner dots to resize, top dot to rotate. Tap any shape to select it again, and tap the trash to delete it. Use the Line and Fill swatches to color it.</p>
         <p><b>Eyedropper:</b> open the color circle and tap <i>Pick a color from your drawing</i>. Touch and slide to find a color, then lift to choose it.</p>
@@ -595,7 +597,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button> · <button class="linkbtn" id="penCheck">Pen check</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 20:31 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 20:50 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -1052,7 +1054,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     return { hw: s.s, hh: s.s };
   };
   R.drawGroup = function (ctx, s) {   // a lassoed group, drawn moved / scaled / turned
-    ctx.save(); if (GR.dance && GR.dance.pre) GR.dance.xf(ctx, GR.dance.pre.style, GR.dance.pre.amt, s.x, s.y);   // dance preview while choosing a move
+    ctx.save(); if (GR.dance && GR.dance.pre) GR.dance.xf(ctx, { style: GR.dance.pre.style, amt: GR.dance.pre.amt, px: s.x, py: s.y });   // dance preview while choosing a move
     ctx.translate(s.x, s.y); ctx.rotate(s.rot * Math.PI / 180); ctx.scale(s.k, s.k); ctx.translate(-s.gx, -s.gy);
     for (const o of s.items) R.drawOp(ctx, o);
     ctx.restore();
@@ -2863,15 +2865,23 @@ GR.LOOKS = [
     STYLES: [['groove', 'Groove'], ['bounce', 'Bounce'], ['pulse', 'Pulse'], ['sway', 'Sway'], ['spin', 'Spin'], ['orbit', 'Orbit'], ['shake', 'Shake']],
     MAX: 4, pre: null, preview: false,
   };
-  const KEYS = D.STYLES.map(s => s[0]);
+  const KEYS = D.STYLES.map(s => s[0]).concat('path');   // 'path' = a move you recorded by hand
+  const cache = new WeakMap();
   const pool = new Map();   // dancer id -> { dn, layer }
   let isDirty = true, bloomMode = false;
-  const sig = { pulse: 0, lv: 0, t: 0, spin: 0, orb: 0, live: false };
+  const sig = { pulse: 0, lv: 0, t: 0, spin: 0, orb: 0, live: false, music: false };
+  D.rec = null;
 
   D.clean = function (d) {
     if (!d || typeof d !== 'object' || d.id == null) return null;
+    if (cache.has(d)) return cache.get(d);
     const style = KEYS.includes(d.style) ? d.style : 'groove', amt = GR.clamp(Number(d.amt) || .6, .1, 1);
-    return { id: String(d.id).slice(0, 24), style, amt, px: Number(d.px) || 0, py: Number(d.py) || 0 };
+    const o = { id: String(d.id).slice(0, 24), style, amt, px: Number(d.px) || 0, py: Number(d.py) || 0 };
+    if (style === 'path') {
+      o.t0 = Math.max(0, Number(d.t0) || 0); o.dur = GR.clamp(Number(d.dur) || 0, 0, 120); o.loop = d.loop !== false;
+      if (Array.isArray(d.track)) { const tr = []; for (const q of d.track.slice(0, 3000)) if (Array.isArray(q) && q.length >= 5 && q.slice(0, 5).every(Number.isFinite)) tr.push([q[0], q[1], q[2], q[3], q[4] || 1]); if (tr.length > 1) o.track = tr; }
+    }
+    cache.set(d, o); return o;
   };
   D.dirty = () => { isDirty = true; R.dirty(); };
   D.count = function () { const ids = new Set(); for (const o of H.eff(true)) if (o.dn) { const d = D.clean(o.dn); if (d) ids.add(d.id); } return ids.size; };
@@ -2879,18 +2889,53 @@ GR.LOOKS = [
   /* ---- beat signal, updated once per frame ---- */
   D.update = function (dt) {
     const A = GR.audio, BT = GR.beat, playing = A.musicPlaying(), real = playing || !!A.micOn;
-    let pulse = 0, lv = 0;
+    let pulse = 0, lv = 0; sig.music = playing;
     if (real) { pulse = BT.pulse; lv = Math.min(1, BT.level * 1.5); sig.t = playing && A.music ? A.music.el.currentTime : sig.t + dt; sig.live = true; }
     else if (D.pre || D.preview) { sig.t += dt; pulse = Math.exp(-6 * ((sig.t * 2) % 1)); lv = .45 + .2 * Math.sin(sig.t * 1.3); sig.live = true; }   // a stand-in 120 bpm groove, for previewing
     else sig.live = false;
     sig.pulse = pulse; sig.lv += (lv - sig.lv) * Math.min(1, dt * 12);
     sig.spin += dt * (.6 + 5 * sig.lv + 3 * pulse); sig.orb += dt * (1 + 2 * sig.lv);
+    const r = D.rec;
+    if (r) {   // recording a move: note where the object is, about 25 times a second
+      if (GR.live.shape !== r.s) { D.rec = null; GR.emit('dance-rec'); }
+      else { r.el += dt; r.acc += dt; const s = r.s; if (r.acc >= .04) { r.acc = 0; r.samples.push([+r.el.toFixed(3), +(s.x - r.bx).toFixed(1), +(s.y - r.by).toFixed(1), +((s.rot - r.br) * Math.PI / 180).toFixed(3), +(s.k / r.bk).toFixed(3)]); } if (r.el >= 60) D.recStop(); }
+    }
+  };
+  D.recStart = function () {
+    const s = GR.live.shape, A = GR.audio; if (!s || s.t !== 'ls') return false;
+    if (!A.music) { GR.toast('Add a song first (Audio), then record your moves to it.', 3200); return false; }
+    if (!s.dn && D.count() >= D.MAX) { GR.toast('Up to ' + D.MAX + ' objects can move to the music. Select one and stop its move first.', 3600); return false; }
+    A.ensure(); A.routeMusic(); try { if (A.ctx && A.ctx.state === 'suspended') A.ctx.resume(); } catch (e) {}
+    const was = !A.music.el.paused; if (!was) A.music.el.play().catch(() => GR.toast('Could not play that file')); GR.emit('music');
+    D.rec = { s, bx: s.x, by: s.y, bk: s.k, br: s.rot, t0: A.music.el.currentTime, el: 0, acc: 0, was, samples: [[0, 0, 0, 0, 1]] };
+    GR.emit('dance-rec'); return true;
+  };
+  D.recStop = function () {
+    const r = D.rec; if (!r) return false; D.rec = null; GR.emit('dance-rec');
+    const A = GR.audio; if (!r.was && A.music) { A.music.el.pause(); GR.emit('music'); }
+    const last = r.samples[r.samples.length - 1]; if (last[0] < r.el) r.samples.push([+r.el.toFixed(3), +(r.s.x - r.bx).toFixed(1), +(r.s.y - r.by).toFixed(1), +((r.s.rot - r.br) * Math.PI / 180).toFixed(3), +(r.s.k / r.bk).toFixed(3)]);
+    if (r.samples.length < 8 || !r.samples.some(q => Math.abs(q[1]) + Math.abs(q[2]) + Math.abs(q[3]) > .5 || Math.abs(q[4] - 1) > .01)) { GR.toast('I didn\u2019t see any movement. Drag your object while the song plays, then tap Stop.', 3600); return false; }
+    const dur = r.samples[r.samples.length - 1][0];
+    GR.live.lassoPath(r, r.samples, +dur.toFixed(2)); return true;
   };
   /* does the scene need redrawing every frame because something is dancing? */
   D.live = () => (pool.size > 0 || !!D.pre) && (sig.live || sig.lv > .01 || sig.pulse > .01);
 
   /* ---- the move itself ---- */
-  D.xf = function (ctx, style, amt, px, py) {
+  function pathPose(d) {   // where a recorded move is at this point of the song
+    const tr = d.track; if (!tr) return null;
+    let t = sig.t - d.t0; if (t < 0) t = 0; const dur = d.dur || tr[tr.length - 1][0];
+    t = d.loop && dur > 0 ? t % dur : Math.min(t, dur);
+    let lo = 0, hi = tr.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (tr[m][0] <= t) lo = m; else hi = m; }
+    const a = tr[lo], b = tr[hi], f = b[0] > a[0] ? GR.clamp((t - a[0]) / (b[0] - a[0]), 0, 1) : 0;
+    return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f, a[4] + (b[4] - a[4]) * f];
+  }
+  D.xf = function (ctx, d) {
+    const style = d.style, amt = d.amt, px = d.px, py = d.py;
+    if (style === 'path') {   // follows the music's clock, not its loudness
+      if (!sig.live || !sig.music) return; const q = pathPose(d); if (!q) return;
+      ctx.translate(px + q[0], py + q[1]); ctx.rotate(q[2]); ctx.scale(q[3], q[3]); ctx.translate(-px, -py); return;
+    }
     if (!sig.live && sig.lv < .01 && sig.pulse < .01) return;   // at rest
     const p = sig.pulse, lv = sig.lv, t = sig.t; let dx = 0, dy = 0, rot = 0, sc = 1;
     switch (style) {
@@ -2904,7 +2949,7 @@ GR.LOOKS = [
     }
     ctx.translate(px + dx, py + dy); ctx.rotate(rot); ctx.scale(sc, sc); ctx.translate(-px, -py);
   };
-  D.xfOp = function (ctx, op) { const d = op && op.dn && D.clean(op.dn); if (d) D.xf(ctx, d.style, d.amt, d.px, d.py); };
+  D.xfOp = function (ctx, op) { const d = op && op.dn && D.clean(op.dn), e = d && pool.get(d.id); if (e && e.dn) D.xf(ctx, e.dn); };
 
   /* ---- per-dancer layers ---- */
   function free(e) { try { e.layer.cv.width = 1; e.layer.cv.height = 1; } catch (x) {} }
@@ -2912,7 +2957,7 @@ GR.LOOKS = [
   function wipe(e) { R.resetCtx(e.layer.ctx); R.clearLayer(e.layer); R.resetCtx(e.layer.ctx); }
   function groupsOf(ops) {
     const g = new Map();
-    for (const o of ops) { if (!o.dn) continue; const d = D.clean(o.dn); if (!d) continue; if (!g.has(d.id)) { if (g.size >= D.MAX) continue; g.set(d.id, { dn: d, ops: [] }); } g.get(d.id).ops.push(o); }
+    for (const o of ops) { if (!o.dn) continue; const d = D.clean(o.dn); if (!d) continue; if (!g.has(d.id)) { if (g.size >= D.MAX) continue; g.set(d.id, { dn: d, ops: [] }); } const gr = g.get(d.id); if (d.track && !gr.dn.track) gr.dn = d; gr.ops.push(o); }   // the recorded path rides on the group's first op
     return g;
   }
   function renderStatic() {
@@ -2926,7 +2971,7 @@ GR.LOOKS = [
     if (!pool.size) return;
     for (const e of pool.values()) {
       if (!e.dn) continue;
-      ctx.save(); D.xf(ctx, e.dn.style, e.dn.amt, e.dn.px, e.dn.py);
+      ctx.save(); D.xf(ctx, e.dn);
       ctx.drawImage(e.layer.cv, -R.S / 2, -R.S / 2, R.S, R.S); ctx.restore();
     }
   };
@@ -3410,7 +3455,7 @@ GR.LOOKS = [
   $('lsDance').onclick = () => {
     const s = GR.live.shape; if (!s || s.t !== 'ls') return;
     if ($('dancePop').classList.contains('on')) { ui.closePops(); return; }
-    if (s.dn) { dn.style = s.dn.style; dn.amt = s.dn.amt; }
+    if (s.dn && s.dn.style !== 'path') { dn.style = s.dn.style; dn.amt = s.dn.amt; }
     openPop('dancePop', 'lsDance'); GR.dance.pre = { style: dn.style, amt: dn.amt }; dnSync();
     $('dnGo').textContent = s.dn ? 'Update dance' : 'Make it dance'; $('dnStop').hidden = !s.dn;
     const playing = GR.audio.musicPlaying() || GR.audio.micOn;
@@ -3423,9 +3468,14 @@ GR.LOOKS = [
     GR.toast(GR.audio.musicPlaying() ? 'Dancing to your music.' : 'It dances when music plays. Add a song in Audio, then press Bloom.', 3600);
   };
   $('dnStop').onclick = () => { GR.live.lassoStopDance(); ui.closePops(); ui.dismissBar(); GR.toast('Stopped dancing.', 1800); };
+  $('lsRec').onclick = () => {
+    if (GR.dance.rec) { if (GR.dance.recStop()) { ui.dismissBar(); GR.toast('Saved. It moves with the song. Press Bloom to watch it.', 3600); } return; }
+    if (GR.dance.recStart()) GR.toast('Recording. Drag, turn and resize your object to the song, then tap Stop.', 4200);
+  };
+  GR.on('dance-rec', () => { const on = !!GR.dance.rec; $('lsRec').innerHTML = on ? '&#9632; Stop' : '&#9679; Record'; $('lsRec').classList.toggle('on', on); $('lsDance').disabled = on; $('lsDup').disabled = on; $('lsDel').disabled = on; });
   $('lsDup').onclick = () => GR.live.lassoDuplicate();
   $('lsDel').onclick = () => { GR.live.lassoDelete(); ui.dismissBar(); GR.toast('Deleted. Undo brings it back.', 1800); };
-  $('lsDone').onclick = () => { if (GR.live.shape) { GR.live.commit(); ui.dismissBar(); } };
+  $('lsDone').onclick = () => { if (GR.dance.rec) { GR.dance.recStop(); ui.dismissBar(); return; } if (GR.live.shape) { GR.live.commit(); ui.dismissBar(); } };
   $('shDel').onclick = () => { GR.live.cancel(); ui.dismissBar(); };
   $('shDup').onclick = () => GR.live.duplicate();
   $('shDone').onclick = () => { if (GR.live.shape) { GR.live.commit(); ui.dismissBar(); GR.toast('Placed. Tap it to edit or delete, or tap the tool again for more options.', 2200); } };
@@ -4120,9 +4170,9 @@ GR.LOOKS = [
   function lsBake(s) {
     const a = s.rot * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), k = s.k, clip = clipNow();
     const T = (x, y) => { const dx = (x - s.gx) * k, dy = (y - s.gy) * k; return [s.x + dx * c - dy * sn, s.y + dx * sn + dy * c]; };
-    return s.items.map(o => {
+    return s.items.map((o, i) => {
       const n = stripKeys({ ...o, id: GR.uid(), clip });
-      if (s.dn) n.dn = { ...s.dn, px: +s.x.toFixed(1), py: +s.y.toFixed(1) }; else delete n.dn;   // a dancing object keeps dancing around its new centre
+      if (s.dn) { n.dn = { ...s.dn, px: +s.x.toFixed(1), py: +s.y.toFixed(1) }; if (i) delete n.dn.track; } else delete n.dn;   // a recorded path is stored once, on the first op   // a dancing object keeps dancing around its new centre
       if (o.t === 's') { n.seed = o.seed || o.id; n.size = +(o.size * k).toFixed(2); n.pts = o.pts.map(q => { const t = T(q[0], q[1]); return [+t[0].toFixed(1), +t[1].toFixed(1), q[2], +(q[3] * k).toFixed(1)]; }); }
       else { const t = T(o.x, o.y); n.x = +t[0].toFixed(1); n.y = +t[1].toFixed(1); n.rot = (o.rot || 0) + s.rot; if (o.t === 'sh') { n.s = o.s * k; n.lw = o.lw * k; } else n.size = o.size * k; }
       return n;
@@ -4149,6 +4199,12 @@ GR.LOOKS = [
     s.dn = GR.dance.clean({ id: s.dn ? s.dn.id : 'd' + GR.uid(), style, amt, px: s.x, py: s.y });
     lsFinish(s); return true;
   };
+  live.lassoPath = function (r, track, dur) {   // a move you recorded: bake the object where it started, keep the path
+    const s = live.shape; if (!s || s.t !== 'ls') return false;
+    s.x = r.bx; s.y = r.by; s.k = r.bk; s.rot = r.br;
+    s.dn = GR.dance.clean({ id: s.dn ? s.dn.id : 'd' + GR.uid(), style: 'path', amt: 1, px: r.bx, py: r.by, track, t0: r.t0, dur, loop: true });
+    lsFinish(s); return true;
+  };
   live.lassoStopDance = function () { const s = live.shape; if (!s || s.t !== 'ls') return; s.dn = null; lsFinish(s); };
   function lassoSelect(poly) {
     const eff = H.eff(true), items = [], ids = [];
@@ -4170,7 +4226,7 @@ GR.LOOKS = [
     const rm = { t: 'x', id: GR.uid(), l: items[0].l, ids }; H.commit(rm);
     live.shape = mkGroup(items, ids, rm);
     const dns = items.map(o => o.dn && GR.dance.clean(o.dn));   // all one dancer? then the dance travels with the selection
-    if (dns.every(d => d && d.id === dns[0].id)) live.shape.dn = live.shape.dn0 = dns[0];
+    if (dns.every(d => d && d.id === dns[0].id)) live.shape.dn = live.shape.dn0 = dns.find(d => d.track) || dns[0];
     GR.ui.syncShapeBar(); R.dirty();
     GR.toast(items.length + (items.length === 1 ? ' item' : ' items') + ' selected. Drag to move, use the corners to resize and the pink dot to turn.', 3600);
     return true;
