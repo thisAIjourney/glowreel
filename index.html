@@ -577,7 +577,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 15:12 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 15:36 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -2170,6 +2170,9 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
 
   /* ---------- procedural starter presets ---------- */
   const curve = (n, fn) => { const pts = []; let cum = 0, px = 0, py = 0; for (let i = 0; i <= n; i++) { const [x, y] = fn(i / n); if (i) cum += Math.hypot(x - px, y - py); pts.push([+x.toFixed(1), +y.toFixed(1), 1, +cum.toFixed(1)]); px = x; py = y; } return pts; };
+  const poly = (arr, step = 7) => { const pts = []; let cum = 0, px = arr[0][0], py = arr[0][1]; pts.push([px, py, 1, 0]);
+    for (let i = 1; i < arr.length; i++) { const [x1, y1] = arr[i], d = Math.hypot(x1 - px, y1 - py), n = Math.max(1, Math.round(d / step)); for (let k = 1; k <= n; k++) { const x = px + (x1 - px) * k / n, y = py + (y1 - py) * k / n; cum += d / n; pts.push([+x.toFixed(1), +y.toFixed(1), 1, +cum.toFixed(1)]); } px = x1; py = y1; } return pts; };
+  const rnd = (seed) => { let a = seed; return () => { a = (a * 1664525 + 1013904223) % 4294967296; return a / 4294967296; }; };
   const stroke = (tool, color, size, pts, sym, mirror, rainbow) => ({ t: 's', id: GR.uid(), tool, size, color, rainbow: !!rainbow, h0: Math.random() * 360, sym, mirror: !!mirror, pts });
   S.PRESETS = [
     { id: 'p-lotus', name: 'Neon Lotus', mode: 'kaleido', sym: 8, mirror: true, bg: { color: '#05070c', pattern: 'solid' },
@@ -2223,6 +2226,58 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
           stroke('dual', '#ff3dd8', 6, heart(9.5), 1, false),
           stroke('glow', '#ffd1dc', 4, heart(6), 1, false),
           stroke('pencil', '#ffffff', 2.5, heart(3), 1, false),
+        ];
+      } },
+    { id: 'p-snow', name: 'Snowflake', mode: 'kaleido', sym: 6, mirror: true, bg: { color: '#050b1c', pattern: 'stars' },
+      build() {
+        const out = [stroke('glow', '#7fdcff', 8, poly([[0, 0], [290, 0]]), 6, true), stroke('pencil', '#ffffff', 3, poly([[0, 0], [290, 0]]), 6, true)];
+        [[90, 55, '#7fdcff'], [160, 70, '#3df5ff'], [225, 50, '#b6e8ff']].forEach(([r, l, c]) => { out.push(stroke('glow', c, 6, poly([[r, 0], [r + l * .8, l]]), 6, true)); out.push(stroke('pencil', '#ffffff', 2, poly([[r, 0], [r + l * .8, l]]), 6, true)); });
+        out.push(stroke('glow', '#8a9bff', 5, poly([[290, 0], [320, 26], [350, 0]]), 6, true));
+        out.push(stroke('glow', '#3df5ff', 6, curve(50, t => { const a = t * GR.TAU; return [Math.cos(a) * 36, Math.sin(a) * 36]; }), 1, false));
+        return out;
+      } },
+    { id: 'p-burst', name: 'Fireworks Burst', mode: 'kaleido', sym: 16, mirror: false, bg: { color: '#04030f', pattern: 'stars' },
+      build() {
+        return [
+          stroke('glow', '#ffd84d', 7, poly([[70, 0], [250, 0]]), 16, false), stroke('spark', '#ff3dd8', 8, poly([[30, 0], [105, 0]]), 8, false),
+          stroke('glow', '#3df5ff', 6, poly([[170, 0], [300, 22]]), 16, false), stroke('beads', '#ffffff', 5, poly([[270, 0], [330, 0]]), 32, false),
+          stroke('glow', '#ff5a3d', 9, curve(40, t => { const a = t * GR.TAU; return [Math.cos(a) * 16, Math.sin(a) * 16]; }), 1, false),
+        ];
+      } },
+    { id: 'p-atom', name: 'Atom Orbits', mode: 'draw', sym: 3, mirror: false, bg: { color: '#06081a', pattern: 'dots' },
+      build() {
+        const orbit = curve(100, t => { const a = t * GR.TAU; return [Math.cos(a) * 280, Math.sin(a) * 92]; });
+        return [
+          stroke('glow', '#3df5ff', 7, orbit, 3, false), stroke('pencil', '#ffffff', 2.5, orbit, 3, false),
+          stroke('glow', '#ff3dd8', 22, [[280, 0, 1, 0], [281, 0, 1, 1]], 3, false), stroke('glow', '#ffd84d', 28, [[0, 0, 1, 0], [1, 0, 1, 1]], 1, false),
+          stroke('glow', '#b6ff3d', 4, curve(50, t => { const a = t * GR.TAU; return [Math.cos(a) * 44, Math.sin(a) * 44]; }), 1, false),
+        ];
+      } },
+    { id: 'p-waves', name: 'Rainbow Waves', mode: 'draw', sym: 1, mirror: false, bg: { color: '#0a0a1e', pattern: 'gradient' },
+      build() {
+        const cols = ['#ff3b3b', '#ff9f1a', '#ffe81a', '#3bff6b', '#2fb7ff', '#a24bff'];
+        return cols.map((c, i) => stroke(i % 2 ? 'dual' : 'glow', c, 9, curve(120, t => [-330 + 660 * t, -150 + i * 62 + Math.sin(t * GR.TAU * 1.5 + i * .7) * 46]), 1, false));
+      } },
+    { id: 'p-city', name: 'Neon Skyline', mode: 'draw', sym: 1, mirror: false, bg: { color: '#0d0620', pattern: 'gradient' },
+      build() {
+        const out = [], g = 160, r = rnd(7), cols = ['#ff3dd8', '#3df5ff', '#8a5cff', '#ff7a3d'];
+        out.push(stroke('glow', '#ffd84d', 6, curve(60, t => { const a = t * GR.TAU; return [200 + Math.cos(a) * 52, -170 + Math.sin(a) * 52]; }), 1, false));
+        let x = -330, i = 0;
+        while (x < 300) {
+          const w = 46 + Math.floor(r() * 40), h = 70 + Math.floor(r() * 210), c = cols[i++ % cols.length];
+          out.push(stroke('glow', c, 6, poly([[x, g], [x, g - h], [x + w, g - h], [x + w, g]]), 1, false));
+          for (let k = 0; k < Math.floor(h / 48); k++) out.push(stroke('beads', '#ffe9a8', 4, poly([[x + 12, g - 22 - k * 44], [x + w - 12, g - 22 - k * 44]], 12), 1, false));
+          x += w + 8;
+        }
+        out.push(stroke('glow', '#3df5ff', 5, poly([[-340, g], [340, g]]), 1, false));
+        return out;
+      } },
+    { id: 'p-galaxy', name: 'Galaxy', mode: 'draw', sym: 3, mirror: false, bg: { color: '#03030d', pattern: 'stars' },
+      build() {
+        const arm = (off) => curve(110, t => { const a = off + t * 4.6, r = 22 + 228 * t; return [Math.cos(a) * r, Math.sin(a) * r]; });
+        return [
+          stroke('glow', '#8a5cff', 16, arm(0), 3, false), stroke('glow', '#ff3dd8', 8, arm(.12), 3, false), stroke('pencil', '#ffffff', 2.5, arm(.06), 3, false),
+          stroke('spark', '#ffd84d', 9, arm(.35), 3, false), stroke('glow', '#ffd84d', 30, [[0, 0, 1, 0], [1, 0, 1, 1]], 1, false), stroke('glow', '#ffffff', 12, [[0, 0, 1, 0], [1, 0, 1, 1]], 1, false),
         ];
       } },
     { id: 'p-blank', name: 'Blank Midnight', mode: 'draw', sym: 1, mirror: false, bg: { color: '#0b1030', pattern: 'dots' }, build() { return []; } },
