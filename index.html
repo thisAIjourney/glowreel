@@ -178,7 +178,11 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 .pill.reel{height:40px;color:#ff9d8a;border-color:rgba(255,90,61,.5);background:rgba(255,90,61,.12);white-space:nowrap}
 .pill.reel.rec{background:rgba(255,90,61,.35);color:#fff}
 #layerPop{width:330px}
-.lrow{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.lrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.06)}
+.lop{flex:1 0 100%;display:flex;align-items:center;gap:8px;font-size:11px;color:var(--mute);padding:0 4px}
+.lop input{flex:1;min-width:0}
+.lop span{width:34px;text-align:right}
+#layerList{max-height:min(50vh,340px);overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 .lrow .nm{flex:1;height:40px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid transparent;text-align:left;padding:0 12px;font-weight:700}
 .lrow.act .nm{border-color:var(--cy);color:var(--cy);background:rgba(61,245,255,.12)}
 .lrow .btn{width:36px;height:36px}
@@ -283,12 +287,20 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
 #tourDots{display:flex;gap:5px}
 #tourDots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.22)}
 #tourDots i.on{background:var(--cy);box-shadow:0 0 8px var(--cy)}
+#dropLoupe{position:fixed;z-index:60;display:none;transform:translateX(-50%);pointer-events:none;text-align:center}
+#dropLoupe.on{display:block}
+#dropLoupe i{display:block;width:58px;height:58px;margin:0 auto;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.55),0 6px 20px rgba(0,0,0,.6)}
+#dropLoupe b{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:8px;background:rgba(5,7,12,.85);color:#fff;font-size:11px;letter-spacing:.04em}
+
+#lassoBar{width:max-content}
+#lassoBar .lsHint{color:var(--mute);font-size:11px;max-width:190px;line-height:1.25}
 
 </style>
 </head>
 <body>
 <canvas id="displayCanvas" aria-label="Drawing canvas"></canvas>
 
+<div id="dropLoupe" aria-hidden="true"><i></i><b></b></div>
 <div id="uiLayer">
   <div id="popScrim"></div>
   <!-- ===== top bar: single row ===== -->
@@ -322,6 +334,13 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
       <button class="btn" id="shDel" aria-label="Delete shape" title="Delete" data-ico="clear"></button>
       <button class="pill main" id="shDone">Done</button>
     </div>
+  </div>
+
+  <div id="lassoBar" class="bar floating" role="toolbar" aria-label="Selection tools">
+    <span class="lsHint">Selected. Drag to move, corners resize, pink dot turns.</span>
+    <button class="btn" id="lsDup" aria-label="Duplicate selection" title="Duplicate" data-ico="dup"></button>
+    <button class="btn" id="lsDel" aria-label="Delete selection" title="Delete" data-ico="clear"></button>
+    <button class="pill main" id="lsDone">Done</button>
   </div>
 
   <!-- ===== neon text bar ===== -->
@@ -384,6 +403,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
     <div class="row" style="margin-bottom:10px"><i class="bigsw" id="colPrev"></i><span class="hexout" id="colHex">#3df5ff</span></div>
     <canvas id="colorWheelCanvas" class="wheel"></canvas>
     <input type="range" id="colLight" min="0" max="100" value="50" aria-label="Lightness" style="margin-top:8px">
+    <div class="row" style="margin-top:8px"><button class="chip" id="colDrop">Pick a color from your drawing</button></div>
     <h4>Recent</h4>
     <div class="chips" id="colRecent"></div>
     <h4>Palette</h4>
@@ -409,7 +429,8 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
   <div id="layerPop" class="pop" role="dialog" aria-label="Layers">
     <h4>Layers</h4>
     <div id="layerList"></div>
-    <p class="note">New strokes, shapes, fills and text go on the highlighted layer. Bloom reveals Back first, then Middle, then Front.</p>
+    <button class="chip" id="layerAdd" style="margin-top:6px;width:100%">+ Add layer</button>
+    <p class="note">New strokes, shapes, fills and text go on the highlighted layer. Bloom reveals the bottom layer first. Lower the opacity to see through a layer. Empty layers can be removed.</p>
   </div>
 
   <div id="bgPopover" class="pop wide" role="dialog" aria-label="Background">
@@ -531,9 +552,10 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
       <div><h3 style="margin-top:0">Draw</h3>
         <p><b>Pencil, Dual, Glow</b> are your brushes. <b>Rainbow</b> cycles the hue along every stroke. Apple Pencil pressure changes line width.</p>
         <p><b>Text</b>: tap the canvas, type a caption, pick a font, then drag it, its corner dots (size) or its top dot (rotate). Bloom writes it letter by letter.</p>
-        <p><b>Select</b>: tap any shape, caption or closed outline you drew to move it, resize it (corner dots), rotate it (top dot), recolor it or delete it. Delete or Backspace also removes it.</p>
+        <p><b>Select</b>: draw a loop round several things to grab them together (move, resize, turn, copy or delete). Or tap any shape, caption or closed outline you drew to move it, resize it (corner dots), rotate it (top dot), recolor it or delete it. Delete or Backspace also removes it.</p>
         <p><b>Layers</b> (Back, Middle, Front): hide, reorder or clear each one. Bloom reveals them in order.</p>
         <p><b>Shape</b>: drag to draw one, then drag its body to move, corner dots to resize, top dot to rotate. Tap any shape to select it again, and tap the trash to delete it. Use the Line and Fill swatches to color it.</p>
+        <p><b>Eyedropper:</b> open the color circle and tap <i>Pick a color from your drawing</i>. Touch and slide to find a color, then lift to choose it.</p>
         <p><b>Frames</b> live in BG. Pick a border and it fits whatever shape you choose in the top bar. It shows up in saved images and reels, and your drawing stays inside it.</p>
         <p><b>Looks</b> are one-tap starting points: pick one and your palette, brush and background change to match. Your drawing stays as it is.</p>
         <p><b>Brushes</b> opens 14 neon brushes, including Spark, Spray, Beads, Electric, Comet, Snowfall, Stars, Hearts, Fireflies, Ribbon, Dashed, Flicker, Bubbles and Fireworks.</p>
@@ -547,7 +569,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 00:14 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 00:25 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -700,7 +722,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   /* ---------- neon brush pack: deterministic per segment, so Bloom and exports replay identically ---------- */
   const idHash = new Map();
   function rs(op, u, k) {
-    let h0 = idHash.get(op.id); if (h0 === undefined) { h0 = 2166136261; const s = String(op.id); for (let i = 0; i < s.length; i++) h0 = Math.imul(h0 ^ s.charCodeAt(i), 16777619) >>> 0; if (idHash.size > 3000) idHash.clear(); idHash.set(op.id, h0); }
+    const key = op.seed || op.id; let h0 = idHash.get(key); if (h0 === undefined) { h0 = 2166136261; const s = String(key); for (let i = 0; i < s.length; i++) h0 = Math.imul(h0 ^ s.charCodeAt(i), 16777619) >>> 0; if (idHash.size > 3000) idHash.clear(); idHash.set(key, h0); }
     let h = (h0 + Math.imul(u + 1, 374761393) + Math.imul(k + 1, 668265263)) | 0;
     h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296;
   }
@@ -993,12 +1015,18 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   };
   /* half extents of a live/committed shape or text, for handles and hit tests */
   R.ext = function (s) {
+    if (s.t === 'ls') return { hw: s.hw * s.k + 10, hh: s.hh * s.k + 10 };
     if (s.t === 'tx') return { hw: R.textWidth(s) / 2 + 12, hh: s.size * .62 };
     if (s.type === 'poly') return { hw: s.ex * s.s, hh: s.ey * s.s };
     if (s.type === 'line') return { hw: s.s, hh: 0 };
     return { hw: s.s, hh: s.s };
   };
-  R.drawLive = (ctx, s) => s.t === 'tx' ? R.drawTextChars(ctx, s, 0, (s.text || '').length) : R.drawShape(ctx, s);
+  R.drawGroup = function (ctx, s) {   // a lassoed group, drawn moved / scaled / turned
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot * Math.PI / 180); ctx.scale(s.k, s.k); ctx.translate(-s.gx, -s.gy);
+    for (const o of s.items) R.drawOp(ctx, o);
+    ctx.restore();
+  };
+  R.drawLive = (ctx, s) => s.t === 'ls' ? R.drawGroup(ctx, s) : s.t === 'tx' ? R.drawTextChars(ctx, s, 0, (s.text || '').length) : R.drawShape(ctx, s);
 
   /* ---------- flood fill ---------- */
   R.computeFill = function (op, cv) {
@@ -1162,9 +1190,21 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   const CP_EVERY = 6, CP_MAX = 2, CP_COST = 8000;
   let costSince = 0;
 
-  GR.layers = [{ id: 0, name: 'Back', vis: true }, { id: 1, name: 'Middle', vis: true }, { id: 2, name: 'Front', vis: true }];
+  GR.layers = [{ id: 0, name: 'Back', vis: true, op: 1 }, { id: 1, name: 'Middle', vis: true, op: 1 }, { id: 2, name: 'Front', vis: true, op: 1 }];
   const layerOf = (o) => o.l == null ? 1 : o.l;
   H.layerOf = layerOf;
+  H.MAX_LAYERS = 8;
+  H.alphaOf = (id) => { const L = GR.layers.find(l => l.id === id); return L && L.op != null ? Math.min(1, Math.max(.05, L.op)) : 1; };
+  const alphaOn = () => GR.layers.some(l => l.vis && l.op != null && l.op < 1);
+  H.cleanLayers = function (layers) {   // accept 1..8 sane layers, else the three defaults
+    if (!Array.isArray(layers) || layers.length < 1 || layers.length > H.MAX_LAYERS) return null;
+    const seen = new Set(), out = [];
+    for (const l of layers) {
+      if (!l || typeof l !== 'object' || !Number.isInteger(l.id) || l.id < 0 || l.id > 99 || seen.has(l.id)) return null; seen.add(l.id);
+      out.push({ id: l.id, name: String(l.name || 'Layer').slice(0, 20), vis: l.vis !== false, op: l.op == null ? 1 : Math.min(1, Math.max(.05, Number(l.op) || 1)) });
+    }
+    return out;
+  };
 
   /* effective ops = what is on screen: after last clear, minus cleared layers, visible only, bottom to top */
   H.eff = function () {
@@ -1197,6 +1237,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   }
   function maybeCheckpoint(eff) {
     const last = eff[eff.length - 1]; if (!last) return;
+    if (alphaOn()) { H.cps.length = 0; return; }
     costSince += R.opCost(last);
     if (eff.length % CP_EVERY !== 0 && costSince < CP_COST) return;
     costSince = 0;
@@ -1212,7 +1253,15 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     let start = 0, best = null;
     for (const cp of H.cps) if (!best || cp.n > best.n) best = cp;
     if (best) { const c = R.art.ctx; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(best.cv, 0, 0); c.restore(); start = best.n; }
-    for (let i = start; i < eff.length; i++) R.drawOp(R.art.ctx, eff[i]);
+    for (let i = start; i < eff.length;) {
+      const l = layerOf(eff[i]), a = H.alphaOf(l);
+      if (a >= 1) { R.drawOp(R.art.ctx, eff[i]); i++; continue; }
+      let j = i; while (j < eff.length && layerOf(eff[j]) === l) j++;   // a see-through layer: draw it on its own, then lay it over at its opacity
+      const t = H._tmp || (H._tmp = R.makeLayer()); R.resetCtx(t.ctx); R.clearLayer(t); R.resetCtx(t.ctx);
+      for (let k = i; k < j; k++) R.drawOp(t.ctx, eff[k]);
+      R.resetCtx(t.ctx); const c = R.art.ctx; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = a; c.drawImage(t.cv, 0, 0); c.restore();
+      i = j;
+    }
     R.resetCtx(R.art.ctx);
   };
 
@@ -1220,7 +1269,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   H.commit = function (op) {
     H.ops.push(op); H.redo.length = 0;
     const eff = H.eff();
-    if (eff[eff.length - 1] === op) maybeCheckpoint(eff); else H.rebuild();   // inserted below another layer, or a clear: replay
+    if (eff[eff.length - 1] === op && (op.t === 'x' || op.t === 'lc' || H.alphaOf(layerOf(op)) >= 1)) maybeCheckpoint(eff); else H.rebuild();   // inserted below another layer, on a see-through layer, or a clear: replay
     changed();
   };
   H.paintAndCommit = function (op) { R.drawOp(R.art.ctx, op); H.commit(op); };
@@ -1235,7 +1284,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (GR.live && GR.live.shape) GR.live.commit();
     const op = H.redo.pop(); H.ops.push(op);
     const eff = H.eff();
-    if (eff[eff.length - 1] === op) { R.drawOp(R.art.ctx, op); maybeCheckpoint(eff); } else H.rebuild();
+    if (eff[eff.length - 1] === op && H.alphaOf(layerOf(op)) >= 1) { R.drawOp(R.art.ctx, op); maybeCheckpoint(eff); } else H.rebuild();
     changed();
   };
   H.popLast = function () { const op = H.ops.pop(); H.rebuild(); changed(); return op; };
@@ -1248,11 +1297,12 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   /* layer visibility / order changed: fills must be recomputed against the new stack */
   H.reconfig = function () {
     H.ops.forEach(o => { if (o.t === 'f') delete o._patch; });
-    H.rebuild(); changed();
+    H.cps.length = 0; costSince = 0; H.rebuild(); changed();
   };
   H.load = function (ops, layers) {
     H.ops = ops; H.redo = []; H.cps = []; costSince = 0;
-    GR.layers = layers && layers.length === 3 ? layers : [{ id: 0, name: 'Back', vis: true }, { id: 1, name: 'Middle', vis: true }, { id: 2, name: 'Front', vis: true }];
+    GR.layers = H.cleanLayers(layers) || [{ id: 0, name: 'Back', vis: true, op: 1 }, { id: 1, name: 'Middle', vis: true, op: 1 }, { id: 2, name: 'Front', vis: true, op: 1 }];
+    if (!GR.layers.some(l => l.id === GR.state.layer)) GR.state.layer = GR.layers.find(l => l.id === 1) ? 1 : GR.layers[0].id;
     H.rebuild(); changed(true);
   };
   H.reset = function () { H.load([]); };
@@ -1284,17 +1334,29 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (B.starts[m] <= n) lo = m; else hi = m - 1; }
     return lo;
   }
+  /* a see-through layer is drawn on its own canvas and laid over what is already there at its opacity */
+  function recompose() {
+    const c = R.bloomL.ctx; R.resetCtx(c); R.clearLayer(R.bloomL); R.resetCtx(c);
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(B.subBase.cv, 0, 0); c.globalAlpha = B.sub.a; c.drawImage(B.subTmp.cv, 0, 0); c.restore();
+  }
+  function startSub(l, a) {
+    const base = B.subBase || (B.subBase = R.makeLayer()), tmp = B.subTmp || (B.subTmp = R.makeLayer());
+    R.resetCtx(base.ctx); R.clearLayer(base); base.ctx.save(); base.ctx.setTransform(1, 0, 0, 1, 0, 0); base.ctx.drawImage(R.bloomL.cv, 0, 0); base.ctx.restore();
+    R.resetCtx(tmp.ctx); R.clearLayer(tmp); R.resetCtx(tmp.ctx); B.sub = { l, a };
+  }
   function paintTo(n) { // make bloom layer show units [0,n)
     n = Math.max(0, Math.min(B.total, n));
     const ctx = R.bloomL.ctx;
-    if (n < B.drawn) { R.resetCtx(ctx); R.clearLayer(R.bloomL); B.drawn = 0; B.head = null; }
+    if (n < B.drawn) { R.resetCtx(ctx); R.clearLayer(R.bloomL); B.drawn = 0; B.head = null; B.sub = null; }
+    let subDirty = false;
     while (B.drawn < n) {
-      const oi = opAt(B.drawn), op = B.list[oi], u = B.drawn - B.starts[oi];
-      // fast-forward whole ops when far behind (scrub/restart)
-      R.drawUnit(ctx, op, u);
+      const oi = opAt(B.drawn), op = B.list[oi], u = B.drawn - B.starts[oi], l = H.layerOf(op), a = H.alphaOf(l);
+      if (a < 1) { if (!B.sub || B.sub.l !== l) { if (B.sub && subDirty) recompose(); startSub(l, a); } R.drawUnit(B.subTmp.ctx, op, u); subDirty = true; }
+      else { if (B.sub) { if (subDirty) recompose(); B.sub = null; subDirty = false; } R.drawUnit(ctx, op, u); }
       B.head = op.t === 's' ? { op, u } : null;
       B.drawn++;
     }
+    if (B.sub && subDirty) { R.resetCtx(B.subTmp.ctx); recompose(); }
     R.resetCtx(ctx);
   }
 
@@ -1352,7 +1414,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     else { const tl = B.targetLen(); if (tl) { B.speed = GR.clamp(B.dur / tl, .03, 8); GR.state.bloomSpeed = B.speed; } }
     GR.audio.ensure(); musicTo(B.startAt, !!music());
     buildWarp(); B.t = 0;
-    B.active = true; B.playing = true; B.pos = 0; B.drawn = 0; B.head = null;
+    B.active = true; B.playing = true; B.pos = 0; B.drawn = 0; B.head = null; B.sub = null;
     R.resetCtx(R.bloomL.ctx); R.clearLayer(R.bloomL);
     GR.emit('bloom'); R.dirty(); return true;
   };
@@ -1981,7 +2043,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
       id: id || GR.uid(), name: name || 'Untitled', ts: Date.now(), thumb: thumb(),
       bg: { ...st.bg }, frame: st.frame ? { ...st.frame } : null, transparent: st.transparent, aspect: st.aspect, layers: JSON.stringify(GR.layers), layer: st.layer,
       bloom: { speed: st.bloomSpeed, segments: H.bloomOps().reduce((n, o) => n + R.unitCount(o), 0) },
-      ops: H.serialize(),
+      ops: H.serialize(), extra: S.extras(),
     }; } finally { if (tmp) H.ops.pop(); }
   };
   S.apply = function (rec) {
@@ -1993,7 +2055,52 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     let layers = null; try { layers = rec.layers ? JSON.parse(rec.layers) : null; } catch (e) {}
     H.load(ops, layers); if (rec.layer != null) st.layer = rec.layer;
     GR.ui.syncAll(); GR.ui.renderLayers();
+    S.applyExtras(rec.extra);
   };
+
+  /* ---------- things that belong to a canvas besides its strokes: lyrics, beat marks for a song, reel settings ---------- */
+  const num = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+  S.extras = function () {
+    const out = {}, L = GR.lyrics, B = GR.bloom, A = GR.audio;
+    if (L && L.lines.length) out.lyrics = { lines: L.lines.map(l => ({ text: l.text, t: l.t == null ? null : +l.t.toFixed(2) })) };
+    const m = A && A.music;
+    if (m && m.beats && m.beats.length) out.beats = { name: m.name, dur: +(A.musicDuration() || 0).toFixed(2), beats: m.beats.map(b => +b.toFixed(3)), auto: !!m.beatsAuto };
+    else if (GR.pendingBeats) out.beats = GR.pendingBeats;
+    if (B) out.reel = { len: B.reelLen, loop: !!B.loopFill, start: +(B.startAt || 0).toFixed(2), music: !!B.withMusic };
+    return out;
+  };
+  S.cleanExtras = function (x) {
+    if (!x || typeof x !== 'object') return null; const out = {};
+    if (x.lyrics && Array.isArray(x.lyrics.lines)) out.lyrics = { lines: x.lyrics.lines.slice(0, 400).map(l => ({ text: String((l && l.text) || '').slice(0, 300), t: l && l.t != null && Number.isFinite(Number(l.t)) ? num(l.t, 0, 36000, null) : null })).filter(l => l.text) };
+    if (x.beats && Array.isArray(x.beats.beats)) {
+      const bt = x.beats.beats.slice(0, 6000).map(Number).filter(v => Number.isFinite(v) && v >= 0 && v < 36000);
+      if (bt.length) out.beats = { name: String(x.beats.name || '').slice(0, 120), dur: num(x.beats.dur, 0, 36000, 0), beats: bt, auto: !!x.beats.auto };
+    }
+    if (x.reel && typeof x.reel === 'object') { const r = x.reel; out.reel = { len: (r.len === 'manual' || r.len === 'song') ? r.len : ([15, 30, 60].includes(Number(r.len)) ? Number(r.len) : 'manual'), loop: !!r.loop, start: num(r.start, 0, 36000, 0), music: r.music !== false }; }
+    return out;
+  };
+  S.tryPendingBeats = function () {
+    const p = GR.pendingBeats, A = GR.audio, m = A && A.music; if (!p || !m || m.beats) return;
+    const d = A.musicDuration(); if (!d || m.name !== p.name || Math.abs(d - p.dur) > .75) return;
+    m.beats = p.beats.slice(); m.beatsAuto = !!p.auto; GR.pendingBeats = null; GR.emit('music'); GR.toast('Beat marks restored for this song', 2200);
+  };
+  S.applyExtras = function (raw) {
+    const x = S.cleanExtras(raw), L = GR.lyrics, B = GR.bloom, $ = GR.$;
+    if (L) {
+      L.lines = x && x.lyrics ? x.lyrics.lines : []; L.cursor = L.lines.length;
+      const ta = $('lyText'); if (ta) ta.value = L.lines.map(l => l.text).join('\n');
+      GR.emit('lyrics'); GR.R.dirty();
+    }
+    if (x && x.reel) {
+      B.reelLen = x.reel.len; B.loopFill = x.reel.loop; B.startAt = x.reel.start; B.withMusic = x.reel.music;
+      const rl = $('reelLen'); if (rl) rl.value = String(B.reelLen);
+      const lt = $('bloomLoopTog'); if (lt) { lt.classList.toggle('on', B.loopFill); lt.setAttribute('aria-pressed', B.loopFill); }
+      const mt = $('bloomMusicTog'); if (mt) { mt.classList.toggle('on', B.withMusic); mt.setAttribute('aria-pressed', B.withMusic); }
+      const d = GR.audio && GR.audio.musicDuration(), sa = $('startAt'); if (sa) { sa.value = d ? Math.round(B.startAt / d * 100) : 0; const so = $('startOut'); if (so) so.textContent = Math.floor(B.startAt / 60) + ':' + String(Math.floor(B.startAt % 60)).padStart(2, '0'); }
+    }
+    if (x && x.beats) { GR.pendingBeats = x.beats; S.tryPendingBeats(); }
+  };
+  GR.on('music', () => { S.tryPendingBeats(); S.scheduleAuto(); });
 
   let autoT = 0;
   S.scheduleAuto = function () { clearTimeout(autoT); autoT = setTimeout(S.autosave, 1200); };
@@ -2394,6 +2501,7 @@ GR.LOOKS = [
     $('shapeBar').classList.toggle('on', ok && (st.tool === 'shape' || (sel && !!lv && lv.t === 'sh')));
     $('textBar').classList.toggle('on', ok && (st.tool === 'text' || (sel && !!lv && lv.t === 'tx')));
     $('shapeBar').classList.toggle('selmode', sel);
+    $('lassoBar').classList.toggle('on', ok && sel && !!lv && lv.t === 'ls');
     const key = $('shapeBar').className + '|' + $('textBar').className; if (key !== syncBars.last) { syncBars.last = key; GR.emit('layout'); }
   }
   ui.syncBars = syncBars;
@@ -2428,6 +2536,7 @@ GR.LOOKS = [
     if (GR.live && GR.live.shape && GR.live.shape.t === 'sh') { GR.live.shape.fillColor = hex; GR.live.shape.fillOn = true; GR.ui.syncShapeBar(); R.dirty(); }
     paint();
   };
+  ui.pickTo = (hex) => { setTarget(hex); ui.pushRecent(hex); };
   const setTarget = (hex, silent) => colTarget === 'fill' ? ui.setFill(hex, silent) : ui.setColor(hex, silent);
   ui.pushRecent = function (hex) {
     hex = hex.toLowerCase(); st.recent = [hex, ...(st.recent || []).filter(c => c !== hex)].slice(0, 8);
@@ -2578,6 +2687,7 @@ GR.LOOKS = [
     const hex = target === 'fill' ? ((GR.live && GR.live.shape && GR.live.shape.fillColor) || st.fillColor) : ((GR.live && GR.live.shape && GR.live.shape.color) || st.color);
     colWheel.set(hex); $('colLight').value = Math.round(colWheel.l); paint(); openPop('colorPop', btn);
   };
+  $('colDrop').onclick = () => { ui.closePops(); GR.dropper = { on: true }; R.display.style.cursor = 'crosshair'; GR.toast('Touch your drawing and slide to find a color. Lift to pick it.', 3200); };
   $('btnWheel').onclick = () => ui.openColor('ink', 'btnWheel');
   $('txtColor').onclick = () => ui.openColor('ink', 'txtColor');
   $('shInk').onclick = () => ui.openColor('ink', 'shInk');
@@ -2659,6 +2769,9 @@ GR.LOOKS = [
   $('shFillTog').onclick = () => { st.shapeFillOn = !st.shapeFillOn; $('shFillTog').setAttribute('aria-pressed', st.shapeFillOn); if (GR.live && GR.live.shape) GR.live.shape.fillOn = st.shapeFillOn; R.dirty(); };
   $('shRot').oninput = (e) => { if (GR.live && GR.live.shape) { GR.live.shape.rot = +e.target.value; R.dirty(); } $('shRotOut').textContent = e.target.value + '\u00b0'; };
   $('shSize').oninput = (e) => { if (GR.live && GR.live.shape) { GR.live.shape.s = +e.target.value; R.dirty(); } $('shSizeOut').textContent = e.target.value; };
+  $('lsDup').onclick = () => GR.live.lassoDuplicate();
+  $('lsDel').onclick = () => { GR.live.lassoDelete(); ui.dismissBar(); GR.toast('Deleted. Undo brings it back.', 1800); };
+  $('lsDone').onclick = () => { if (GR.live.shape) { GR.live.commit(); ui.dismissBar(); } };
   $('shDel').onclick = () => { GR.live.cancel(); ui.dismissBar(); };
   $('shDup').onclick = () => GR.live.duplicate();
   $('shDone').onclick = () => { if (GR.live.shape) { GR.live.commit(); ui.dismissBar(); GR.toast('Placed. Tap it to edit or delete, or tap the tool again for more options.', 2200); } };
@@ -2802,8 +2915,9 @@ GR.LOOKS = [
   ui.fillTextBar = fillTextBar;
 
   /* ---------- layers ---------- */
+  function layerHasOps(id) { return H.ops.some(o => o.t !== 'c' && o.t !== 'lc' && H.layerOf(o) === id) || H.ops.some(o => o.t === 'x' && (o.add || []).some(q => H.layerOf(q) === id)); }
   function renderLayers() {
-    const box = $('layerList'); box.innerHTML = '';
+    const box = $('layerList'), keep = box.scrollTop; box.innerHTML = '';
     for (let i = GR.layers.length - 1; i >= 0; i--) {   // Front shown first
       const L = GR.layers[i], row = document.createElement('div');
       row.className = 'lrow' + (L.id === st.layer ? ' act' : '') + (L.vis ? '' : ' off');
@@ -2815,12 +2929,31 @@ GR.LOOKS = [
       up.onclick = () => { [GR.layers[i], GR.layers[i + 1]] = [GR.layers[i + 1], GR.layers[i]]; H.reconfig(); renderLayers(); };
       const dn = document.createElement('button'); dn.className = 'btn'; dn.innerHTML = ui.icon('down'); dn.setAttribute('aria-label', 'Move ' + L.name + ' down'); dn.disabled = i === 0;
       dn.onclick = () => { [GR.layers[i], GR.layers[i - 1]] = [GR.layers[i - 1], GR.layers[i]]; H.reconfig(); renderLayers(); };
-      const cl = document.createElement('button'); cl.className = 'btn'; cl.innerHTML = ui.icon('clear'); cl.setAttribute('aria-label', 'Clear ' + L.name); cl.title = 'Clear this layer';
-      cl.onclick = () => { H.clearLayer(L.id); GR.toast('Cleared ' + L.name + '. Undo brings it back.'); };
-      row.append(eye, nm, up, dn, cl); box.appendChild(row);
+      const empty = !layerHasOps(L.id), cl = document.createElement('button'); cl.className = 'btn';
+      if (empty && GR.layers.length > 1) {
+        cl.textContent = '✕'; cl.setAttribute('aria-label', 'Remove ' + L.name); cl.title = 'Remove this empty layer';
+        cl.onclick = () => { GR.layers.splice(i, 1); if (st.layer === L.id) st.layer = (GR.layers[Math.min(i, GR.layers.length - 1)] || GR.layers[0]).id; H.reconfig(); renderLayers(); GR.store.scheduleAuto(); };
+      } else {
+        cl.innerHTML = ui.icon('clear'); cl.setAttribute('aria-label', 'Clear ' + L.name); cl.title = 'Clear this layer';
+        cl.onclick = () => { H.clearLayer(L.id); GR.toast('Cleared ' + L.name + '. Undo brings it back.'); };
+      }
+      const op = document.createElement('div'); op.className = 'lop';
+      const pct = document.createElement('span'), rg = document.createElement('input'); rg.type = 'range'; rg.min = 5; rg.max = 100; rg.value = Math.round((L.op == null ? 1 : L.op) * 100); rg.setAttribute('aria-label', L.name + ' opacity');
+      pct.textContent = rg.value + '%';
+      rg.oninput = () => { L.op = rg.value / 100; pct.textContent = rg.value + '%'; clearTimeout(rg._t); rg._t = setTimeout(() => { H.reconfig(); GR.store.scheduleAuto(); }, 60); };
+      op.append(document.createTextNode('Opacity'), rg, pct);
+      row.append(eye, nm, up, dn, cl, op); box.appendChild(row);
     }
+    box.scrollTop = keep;
+    const add = $('layerAdd'); if (add) { add.disabled = GR.layers.length >= H.MAX_LAYERS; add.textContent = GR.layers.length >= H.MAX_LAYERS ? 'Layer limit reached (' + H.MAX_LAYERS + ')' : '+ Add layer'; }
     const act = GR.layers.find(l => l.id === st.layer); $('layerLbl').textContent = act ? act.name : '';
   }
+  $('layerAdd').onclick = () => {
+    if (GR.layers.length >= H.MAX_LAYERS) return;
+    const id = Math.max(...GR.layers.map(l => l.id)) + 1, at = GR.layers.findIndex(l => l.id === st.layer) + 1;
+    GR.layers.splice(at, 0, { id, name: 'Layer ' + (id + 1), vis: true, op: 1 }); st.layer = id; H.reconfig(); renderLayers(); GR.store.scheduleAuto();
+    const bx = $('layerList'); bx.scrollTop = 0;
+  };
   ui.renderLayers = renderLayers;
   $('btnLayers').onclick = () => { renderLayers(); togglePop('layerPop', 'btnLayers'); };
   GR.on('history', renderLayers);
@@ -2903,7 +3036,8 @@ GR.LOOKS = [
     const n = L.lines.length, timed = L.lines.filter(l => l.t !== null).length;
     $('lyState').textContent = !n ? 'No lyrics yet' : timed < n ? timed + ' of ' + n + ' lines timed' + (L.cursor < n && timed ? ' \u00b7 next: ' + (L.cursor + 1) : '') : n + ' lines timed';
   };
-  $('lyText').addEventListener('input', () => { L.set($('lyText').value); status(); });
+  $('lyText').addEventListener('input', () => { L.set($('lyText').value); status(); GR.store.scheduleAuto(); });
+  GR.on('lyrics', status);
   $('lyAuto').onclick = () => { L.set($('lyText').value); L.auto(); status(); if (!A.music) GR.toast('Timed across ' + Math.round(L.span().len) + ' sec. Add a song to match it.', 3000); };
   $('lyTap').addEventListener('pointerdown', (e) => { e.preventDefault(); L.set($('lyText').value); L.markNext(); status(); });
   $('lyReset').onclick = () => { L.resetTimes(); status(); };
@@ -3136,7 +3270,7 @@ GR.LOOKS = [
       bg, frame: GR.frames ? GR.frames.clean(r.frame) : null, transparent: !!r.transparent, aspect: typeof r.aspect === 'string' ? r.aspect.slice(0, 8) : 'full',
       layers: typeof r.layers === 'string' ? r.layers : undefined, layer: Number.isFinite(r.layer) ? r.layer : 1,
       bloom: r.bloom && typeof r.bloom === 'object' ? { speed: Number(r.bloom.speed) || .25, segments: Number(r.bloom.segments) || 0 } : undefined,
-      ops,
+      ops, extra: GR.store.cleanExtras(r.extra) || undefined,
     };
   }
   B.restore = async function (file) {
@@ -3204,6 +3338,7 @@ GR.LOOKS = [
     return { corners: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a1, b1]) => w(a1 * e.hw, b1 * e.hh)), rot: w(0, -e.hh - 38), top: w(0, -e.hh), e };
   };
   live.drawHandles = function (ctx) {
+    if (lassoPath && lassoPath.length > 1) { ctx.save(); ctx.strokeStyle = '#3df5ff'; ctx.lineWidth = 2; ctx.setLineDash([7, 6]); ctx.shadowColor = '#3df5ff'; ctx.shadowBlur = 8; ctx.beginPath(); lassoPath.forEach((p, n) => n ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.restore(); }
     const s = live.shape; if (!s) return; const h = handles(s);
     ctx.save();
     ctx.strokeStyle = 'rgba(61,245,255,.85)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
@@ -3214,11 +3349,13 @@ GR.LOOKS = [
   };
   live.clipNow = () => clipNow();
   live.commit = function () {
-    const s = live.shape; if (!s) return; live.shape = null;
+    const s = live.shape; if (!s) return; if (s.t === 'ls') return lsFinish(s);
+    live.shape = null;
     if (s.t === 'tx' && !(s.text || '').trim()) { GR.ui.syncShapeBar(); R.dirty(); return; }
     const op = { ...s, clip: clipNow() }; R.drawOp(R.art.ctx, op); H.commit(op); GR.audio.chime('shape'); GR.ui.syncShapeBar(); R.dirty();
   };
-  live.cancel = function () { live.shape = null; GR.ui.syncShapeBar(); R.dirty(); GR.emit('history', true); };
+  live.cancel = function () { if (live.shape && live.shape.t === 'ls') return lsRestore();
+    live.shape = null; GR.ui.syncShapeBar(); R.dirty(); GR.emit('history', true); };
   live.duplicate = function () { const s = live.shape; if (!s) return; const copy = { ...s, id: GR.uid(), x: s.x + 32, y: s.y + 32 }; live.commit(); live.shape = copy; GR.ui.syncShapeBar(); R.dirty(); };
   const newShape = (x, y, s) => ({ t: 'sh', id: GR.uid(), l: st.layer, type: st.shapeType, x, y, s, rot: 0, lw: st.size, color: st.color, rainbow: st.rainbow, fillOn: st.shapeFillOn, fillColor: st.fillColor });
   /* ---- selecting finished objects: shapes, captions and closed hand-drawn outlines ---- */
@@ -3283,6 +3420,63 @@ GR.LOOKS = [
     }
     return null;
   }
+
+  /* ---------- lasso: draw a loop round things with Select, then move, scale, turn, copy or delete them together ---------- */
+  let lassoPath = null;
+  const stripKeys = (o) => { Object.keys(o).forEach(k => { if (k[0] === '_') delete o[k]; }); return o; };
+  function mkGroup(items, origIds, rmOp) {
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    const add = (x, y, m) => { x0 = Math.min(x0, x - m); x1 = Math.max(x1, x + m); y0 = Math.min(y0, y - m); y1 = Math.max(y1, y + m); };
+    items.forEach(o => { if (o.t === 's') o.pts.forEach(q => add(q[0], q[1], o.size * .6 + 4)); else { const e = R.ext(o); add(o.x, o.y, Math.max(e.hw, e.hh)); } });
+    const gx = (x0 + x1) / 2, gy = (y0 + y1) / 2;
+    return { t: 'ls', id: GR.uid(), items, origIds, rmOp, gx, gy, x: gx, y: gy, hw: Math.max(20, (x1 - x0) / 2), hh: Math.max(20, (y1 - y0) / 2), k: 1, rot: 0 };
+  }
+  function lsBake(s) {
+    const a = s.rot * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), k = s.k, clip = clipNow();
+    const T = (x, y) => { const dx = (x - s.gx) * k, dy = (y - s.gy) * k; return [s.x + dx * c - dy * sn, s.y + dx * sn + dy * c]; };
+    return s.items.map(o => {
+      const n = stripKeys({ ...o, id: GR.uid(), clip });
+      if (o.t === 's') { n.seed = o.seed || o.id; n.size = +(o.size * k).toFixed(2); n.pts = o.pts.map(q => { const t = T(q[0], q[1]); return [+t[0].toFixed(1), +t[1].toFixed(1), q[2], +(q[3] * k).toFixed(1)]; }); }
+      else { const t = T(o.x, o.y); n.x = +t[0].toFixed(1); n.y = +t[1].toFixed(1); n.rot = (o.rot || 0) + s.rot; if (o.t === 'sh') { n.s = o.s * k; n.lw = o.lw * k; } else n.size = o.size * k; }
+      return n;
+    });
+  }
+  const lsSame = (s) => s.k === 1 && s.rot === 0 && Math.abs(s.x - s.gx) < .5 && Math.abs(s.y - s.gy) < .5;
+  const popRm = (s) => { if (s.rmOp && H.ops[H.ops.length - 1] === s.rmOp) { H.popLast(); return true; } return false; };
+  function lsFinish(s) {
+    live.shape = null; const popped = popRm(s);
+    if (!(popped && lsSame(s))) H.commit({ t: 'x', id: GR.uid(), l: s.items[0].l, ids: popped || !s.rmOp ? s.origIds : [], add: lsBake(s) });
+    GR.audio.chime('shape'); GR.ui.syncShapeBar(); R.dirty();
+  }
+  function lsRestore() { const s = live.shape; live.shape = null; popRm(s); GR.ui.syncShapeBar(); R.dirty(); GR.emit('history', true); }
+  live.lassoDelete = function () { const s = live.shape; if (!s || s.t !== 'ls') return; live.shape = null; if (!s.rmOp) { GR.ui.syncShapeBar(); R.dirty(); return; } GR.ui.syncShapeBar(); R.dirty(); GR.emit('history', true); };
+  live.lassoDuplicate = function () {
+    const s = live.shape; if (!s || s.t !== 'ls') return; const baked = lsBake(s); lsFinish(s);
+    const items = baked.map(o => { const n = stripKeys({ ...o, id: GR.uid() }); if (n.t === 's') { n.seed = o.seed; n.pts = n.pts.map(q => [q[0] + 36, q[1] + 36, q[2], q[3]]); } else { n.x += 36; n.y += 36; } return n; });
+    live.shape = mkGroup(items, [], null); live.shape.items.forEach(o => { delete o.clip; }); GR.ui.syncShapeBar(); R.dirty();
+  };
+  function lassoSelect(poly) {
+    const eff = H.eff(), items = [], ids = [];
+    for (const o of eff) {
+      if (o.t === 's') {
+        if (o.tool === 'eraser' || !o.pts.length) continue;
+        let n = 0, m = 0; const st2 = Math.max(1, Math.floor(o.pts.length / 40));
+        for (let q = 0; q < o.pts.length; q += st2) { m++; if (inPoly(poly, o.pts[q][0], o.pts[q][1])) n++; }
+        if (n / m >= .5) { items.push(stripKeys({ ...o })); ids.push(o.id); }
+      } else if (o.t === 'sh' || o.t === 'tx') {
+        if (!inPoly(poly, o.x, o.y)) continue;
+        const c = stripKeys({ ...o }); ids.push(o.id);
+        if (o.t === 'sh') { const fills = eff.filter(q => q.t === 'sf' && q.shape.x === o.x && q.shape.y === o.y && q.shape.s === o.s && q.shape.rot === o.rot); if (fills.length) { c.fillOn = true; c.fillColor = fills[fills.length - 1].color; fills.forEach(q => ids.push(q.id)); } }
+        items.push(c);
+      }
+    }
+    if (!items.length) return false;
+    items.forEach(o => { delete o.clip; });
+    const rm = { t: 'x', id: GR.uid(), l: items[0].l, ids }; H.commit(rm);
+    live.shape = mkGroup(items, ids, rm); GR.ui.syncShapeBar(); R.dirty();
+    GR.toast(items.length + (items.length === 1 ? ' item' : ' items') + ' selected. Drag to move, use the corners to resize and the pink dot to turn.', 3600);
+    return true;
+  }
   const newText = (x, y) => ({ t: 'tx', id: GR.uid(), l: st.layer, text: live.lastText || 'Your text', x, y, size: 72, rot: 0, color: st.color, rainbow: st.rainbow, font: st.textFont || 'sans' });
 
   function hitHandle(s, p) {
@@ -3292,6 +3486,24 @@ GR.LOOKS = [
     const c = Math.cos(-s.rot * Math.PI / 180), sn = Math.sin(-s.rot * Math.PI / 180), dx = p.x - s.x, dy = p.y - s.y, lx = dx * c - dy * sn, ly = dx * sn + dy * c;
     if (Math.abs(lx) <= h.e.hw + 10 && Math.abs(ly) <= (h.e.hh ? h.e.hh + 10 : 22)) return 'move';
     return null;
+  }
+
+  /* ---------- eyedropper ---------- */
+  const probe = document.createElement('canvas'); probe.width = probe.height = 1; const pctx = probe.getContext('2d', { willReadFrequently: true });
+  function sampleAt(p) {
+    pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.clearRect(0, 0, 1, 1); pctx.setTransform(1, 0, 0, 1, -p.x, -p.y);
+    R.drawScene(pctx, { w: R.VW, h: R.VH, overlay: false, transparent: false, fx: false });
+    const d = pctx.getImageData(0, 0, 1, 1).data; return GR.rgb2hex(d[0], d[1], d[2]);
+  }
+  let dropHex = null;
+  function dropAt(e) {
+    dropHex = sampleAt(P(e)); const l = $('dropLoupe'); l.classList.add('on'); l.querySelector('i').style.background = dropHex; l.querySelector('b').textContent = dropHex;
+    l.style.left = clamp(e.clientX, 40, window.innerWidth - 40) + 'px'; l.style.top = Math.max(60, e.clientY - 78) + 'px';
+  }
+  function dropEnd(ok) {
+    $('dropLoupe').classList.remove('on'); GR.dropper.on = false; cv.style.cursor = '';
+    if (ok && dropHex) { GR.ui.pickTo(dropHex); GR.toast('Picked ' + dropHex, 1800); }
+    dropHex = null;
   }
 
   /* ---------- pointer pipeline ---------- */
@@ -3350,6 +3562,7 @@ GR.LOOKS = [
     GR.ui.closePops(); GR.audio.ensure();
     if (document.activeElement && document.activeElement.blur && /INPUT|SELECT/.test(document.activeElement.tagName)) document.activeElement.blur();
     if (GR.bloom.active) { GR.toast('Stop Bloom to draw'); return; }
+    if (GR.dropper && GR.dropper.on) { cv.setPointerCapture(e.pointerId); e.preventDefault(); active = { kind: 'drop', id: e.pointerId }; dropAt(e); return; }
     if (!layerVisible()) { GR.toast('This layer is hidden. Open Layers to show it.'); return; }
     const p = P(e); cv.setPointerCapture(e.pointerId); e.preventDefault();
     const t = st.tool;
@@ -3360,7 +3573,7 @@ GR.LOOKS = [
       if (s) live.commit();
       const pk = pickCommitted('any', p);
       if (pk) { live.shape = pk; active = { kind: 'shape', id: e.pointerId, mode: 'move', ox: p.x - pk.x, oy: p.y - pk.y }; GR.ui.syncShapeBar(); R.dirty(); if (!GR.ui._pickHint) { GR.ui._pickHint = 1; GR.toast('Selected. Drag to move, drag a corner to resize, or tap the trash to delete.', 3600); } }
-      else GR.ui.dismissBar();
+      else { active = { kind: 'lasso', id: e.pointerId, pts: [[p.x, p.y]] }; lassoPath = active.pts; }
       return;
     }
     if (t === 'shape' || t === 'text') {
@@ -3381,10 +3594,13 @@ GR.LOOKS = [
   cv.addEventListener('pointermove', (e) => {
     if (!active || e.pointerId !== active.id) return; e.preventDefault();
     if (active.kind === 'stroke') strokeMove(e);
+    else if (active.kind === 'drop') dropAt(e);
+    else if (active.kind === 'lasso') { const p = P(e), l = active.pts[active.pts.length - 1]; if (Math.hypot(p.x - l[0], p.y - l[1]) > 5) { active.pts.push([p.x, p.y]); R.dirty(); } }
     else if (active.kind === 'shape') {
       const s = live.shape, p = P(e); if (!s) return;
       if (active.mode === 'new') { const d = Math.hypot(p.x - active.sx, p.y - active.sy); if (d > 6) active.moved = true; s.s = clamp(d, 18, 900); }
       else if (active.mode === 'move') { s.x = p.x - active.ox; s.y = p.y - active.oy; }
+      else if (active.mode === 'scale' && s.t === 'ls') s.k = clamp(Math.hypot(p.x - s.x, p.y - s.y) / (Math.hypot(s.hw, s.hh) + 14), .1, 8);
       else if (active.mode === 'scale') {
         const c = Math.cos(-s.rot * Math.PI / 180), sn = Math.sin(-s.rot * Math.PI / 180), dx = p.x - s.x, dy = p.y - s.y, lx = dx * c - dy * sn, ly = dx * sn + dy * c;
         if (s.t === 'tx') { const e2 = R.ext(s); s.size = clamp(s.size * Math.hypot(lx, ly) / Math.hypot(e2.hw, e2.hh), 16, 320); }
@@ -3400,6 +3616,8 @@ GR.LOOKS = [
     if (!active || e.pointerId !== active.id) return;
     const a = active; active = null;
     if (a.kind === 'stroke') endStroke(a);
+    else if (a.kind === 'drop') dropEnd(e.type !== 'pointercancel');
+    else if (a.kind === 'lasso') { lassoPath = null; if (e.type === 'pointercancel' || a.pts.length < 8 || !lassoSelect(a.pts)) { if (a.pts.length >= 8 && e.type !== 'pointercancel') GR.toast('Nothing inside that loop. Draw it right around your art.', 2600); GR.ui.dismissBar(); } }
     else if (a.kind === 'shape' && a.mode === 'new' && !a.moved && live.shape) { live.shape.s = 90; GR.ui.syncShapeBar(); R.dirty(); }
     else if (a.kind === 'shape' && a.mode === 'new-text') { const ti = $('txtInput'); ti.value = live.shape ? live.shape.text : ''; try { ti.focus(); ti.select(); } catch (er) {} }
     R.dirty();
