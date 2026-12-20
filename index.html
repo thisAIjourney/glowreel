@@ -272,6 +272,17 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
 .frameopt canvas{border-radius:4px;display:block;max-width:100%}
 .frameopt small{font-size:10.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .frameopt.on{border-color:var(--cy);background:linear-gradient(180deg,rgba(61,245,255,.16),rgba(255,61,216,.12))}
+#tour{position:fixed;inset:0;z-index:9000;display:none;touch-action:none}
+#tour.on{display:block}
+#tour.dim{background:rgba(3,6,16,.74)}
+#tourSpot{position:fixed;display:none;border-radius:16px;box-shadow:0 0 0 100vmax rgba(3,6,16,.74),0 0 0 2px var(--cy),0 0 26px rgba(61,245,255,.65);pointer-events:none;transition:all .25s ease}
+#tourCard{position:fixed;padding:16px 16px 14px;border-radius:20px;background:rgba(13,17,36,.98);border:1px solid var(--edge);box-shadow:0 18px 50px rgba(0,0,0,.6);color:var(--ink)}
+#tourCard h3{margin:6px 0 4px;font-size:17px}
+#tourCard p{margin:0 0 12px;font-size:14px;line-height:1.4;color:var(--mute)}
+.tourbtns{display:flex;align-items:center;gap:8px}
+#tourDots{display:flex;gap:5px}
+#tourDots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.22)}
+#tourDots i.on{background:var(--cy);box-shadow:0 0 8px var(--cy)}
 
 </style>
 </head>
@@ -384,7 +395,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
     <h4>Looks</h4>
     <div id="looksList"></div>
     <div class="row" style="margin-top:10px"><button class="chip on" id="lookReel" aria-pressed="true">Also set a 30 sec repeating reel</button></div>
-    <p class="note">A look sets your palette, brush and background. It never touches your drawing.</p>
+    <p class="note">A look sets your palette, brush and background, and a few add a frame. It never touches your drawing.</p>
     <button class="pill main" id="looksDone" style="width:100%;margin-top:6px">Done</button>
   </div>
 
@@ -535,7 +546,8 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Export</b> makes a PNG. Turn on Transparent export in BG for sticker-style PNGs.</p>
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 00:07 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 00:14 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -2177,13 +2189,13 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
 /* Looks: one-tap starting points. Each sets palette, brush, size and background; the reel and beat options are layered on top. */
 GR.PALETTES.valentine = ['#ff2a6d', '#ff7ab8', '#ffffff', '#ff9ec4', '#d11a5b', '#ffd1e3'];
 GR.LOOKS = [
-  { id: 'xmas',    name: 'Christmas Lights', note: 'Glowing bulbs on a dark green night', palette: 'christmas', tool: 'beads',     size: 9,  bg: { color: '#04120a', pattern: 'solid' } },
+  { id: 'xmas',    name: 'Christmas Lights', note: 'Glowing bulbs on a dark green night', palette: 'christmas', tool: 'beads',     size: 9,  bg: { color: '#04120a', pattern: 'solid' }, frame: 'lights' },
   { id: 'snow',    name: 'Snowfall Night',   note: 'Drifting flakes under the stars',    palette: 'christmas', tool: 'snow',      size: 12, bg: { color: '#0a1030', pattern: 'stars' }, color: 3 },
-  { id: 'july',    name: 'Fourth of July',   note: 'Red, white and blue fireworks',       palette: 'usa',       tool: 'fireworks', size: 6,  bg: { color: '#050a1e', pattern: 'stars' }, glow: true },
+  { id: 'july',    name: 'Fourth of July',   note: 'Red, white and blue fireworks',       palette: 'usa',       tool: 'fireworks', size: 6,  bg: { color: '#050a1e', pattern: 'stars' }, glow: true, frame: 'corners' },
   { id: 'night',   name: 'Neon Night',       note: 'Classic glow on a neon grid',         palette: 'neon',      tool: 'glow',      size: 10, bg: { color: '#000000', pattern: 'grid' }, glow: true, colors: true },
   { id: 'sunset',  name: 'Sunset Comet',     note: 'Warm comets over a soft gradient',    palette: 'sunset',    tool: 'comet',     size: 12, bg: { color: '#1a0612', pattern: 'gradient' } },
   { id: 'ocean',   name: 'Ocean Bubbles',    note: 'Glowing bubbles in deep water',       palette: 'ocean',     tool: 'bubbles',   size: 10, bg: { color: '#03101c', pattern: 'dots' } },
-  { id: 'love',    name: 'Be Mine',          note: 'A trail of glowing hearts',           palette: 'valentine', tool: 'hearts',    size: 10, bg: { color: '#14040c', pattern: 'solid' } },
+  { id: 'love',    name: 'Be Mine',          note: 'A trail of glowing hearts',           palette: 'valentine', tool: 'hearts',    size: 10, bg: { color: '#14040c', pattern: 'solid' }, frame: 'neon', tint: true },
   { id: 'storm',   name: 'Electric Storm',   note: 'Crackling lightning on black',        palette: 'ocean',     tool: 'electric',  size: 6,  bg: { color: '#000000', pattern: 'solid' }, glow: true, colors: true },
   { id: 'silk',    name: 'Pastel Silk',      note: 'Soft flowing ribbons',                palette: 'pastel',    tool: 'ribbon',    size: 9,  bg: { color: '#1a1426', pattern: 'gradient' } },
   { id: 'fly',     name: 'Firefly Garden',   note: 'Little lights drifting in the dark',  palette: 'neon',      tool: 'fireflies', size: 9,  bg: { color: '#050f08', pattern: 'solid' }, color: 2 },
@@ -2545,6 +2557,7 @@ GR.LOOKS = [
     if ($('lookReel').getAttribute('aria-pressed') === 'true') {
       bl.reelLen = 30; $('reelLen').value = '30'; bl.loopFill = true; $('bloomLoopTog').classList.add('on'); $('bloomLoopTog').setAttribute('aria-pressed', 'true');
     }
+    if (L.frame) GR.frames.set(L.frame, L.tint ? GR.PALETTES[L.palette][0] : null);
     GR.toast(L.name + ' is on. Draw something!', 2400);
   };
   const ll = $('looksList');
@@ -2899,6 +2912,58 @@ GR.LOOKS = [
   $('lyOn').onclick = () => { L.on = !L.on; pressed($('lyOn'), L.on, 'Captions on', 'Captions off'); R.dirty(); };
   document.querySelectorAll('#audTabs button').forEach(b => b.addEventListener('click', () => { L.preview = b.dataset.t === 'lyrics'; R.dirty(); }));
   GR.on('layout', () => { if (!$('audioPop').classList.contains('on') && L.preview) { L.preview = false; R.dirty(); } });
+})();
+
+</script>
+<script>
+'use strict';
+/* Quick tour: a short spotlight walkthrough shown once to new users, and any time from Help. */
+(function () {
+  const $ = (id) => document.getElementById(id), KEY = 'glowreel.tour.v1', T = GR.tour = { on: false, i: 0, seenMem: false };
+  const STEPS = [
+    { title: 'Welcome to GlowReel', text: 'Draw with your finger or Apple Pencil. Your lines glow, and you can replay the drawing as a video. This takes 30 seconds.' },
+    { t: 'btnBrush', title: 'Brushes', text: '14 neon brushes: sparks, snow, stars, hearts, fireworks and more. Pencil and Glow are in the tool row beside it.' },
+    { t: 'btnWheel', title: 'Color', text: 'Tap the circle for any color. The menu next to it has palettes like Neon, Christmas and USA.' },
+    { t: 'btnLooks', title: 'Looks', text: 'One tap sets a palette, brush and background that go together. A quick way to start.' },
+    { t: 'btnBloom', title: 'Bloom', text: 'After you draw, tap Bloom. It replays your drawing stroke by stroke with a glowing tip.' },
+    { t: 'btnAudio', title: 'Music', text: 'Add your own song. GlowReel finds the beat, and Bloom can repeat to fill the whole song.' },
+    { t: 'btnBG', title: 'Background and frames', text: 'Pick a background, a pattern, or a frame that fits the shape you choose at the top.' },
+    { t: 'btnRec', title: 'Save it', text: 'Record a video, or use the share button for a picture. Your work saves on its own.' },
+    { title: 'You are ready', text: 'Tap ? any time to see this tour again. Have fun!' },
+  ];
+  const seen = () => { if (T.seenMem) return true; try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } };
+  const mark = () => { T.seenMem = true; try { localStorage.setItem(KEY, '1'); } catch (e) {} };
+
+  function build() {
+    if ($('tour')) return;
+    const d = document.createElement('div'); d.id = 'tour'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Quick tour');
+    d.innerHTML = '<div id="tourSpot"></div><div id="tourCard"><div id="tourDots"></div><h3 id="tourTitle"></h3><p id="tourText"></p><div class="tourbtns"><button class="linkbtn" id="tourSkip">Skip</button><span style="flex:1"></span><button class="pill" id="tourBack">Back</button><button class="pill main" id="tourNext">Next</button></div></div>';
+    document.body.appendChild(d);
+    $('tourNext').onclick = () => { if (T.i >= STEPS.length - 1) T.end(); else { T.i++; show(); } };
+    $('tourBack').onclick = () => { if (T.i > 0) { T.i--; show(); } };
+    $('tourSkip').onclick = () => T.end();
+    d.addEventListener('pointerdown', (e) => { if (e.target === d) e.preventDefault(); });
+    window.addEventListener('resize', () => { if (T.on) show(); });
+    window.addEventListener('keydown', (e) => { if (T.on && e.key === 'Escape') T.end(); });
+  }
+  function show() {
+    const s = STEPS[T.i], spot = $('tourSpot'), card = $('tourCard'), vw = window.innerWidth, vh = window.innerHeight;
+    $('tourTitle').textContent = s.title; $('tourText').textContent = s.text;
+    $('tourDots').innerHTML = STEPS.map((_, k) => '<i' + (k === T.i ? ' class="on"' : '') + '></i>').join('');
+    $('tourBack').style.display = T.i ? '' : 'none'; $('tourNext').textContent = T.i >= STEPS.length - 1 ? 'Start drawing' : (T.i === 0 ? 'Start tour' : 'Next');
+    $('tourSkip').style.display = T.i >= STEPS.length - 1 ? 'none' : '';
+    let r = null; const el = s.t && $(s.t); if (el) { const q = el.getBoundingClientRect(); if (q.width > 4 && q.height > 4) r = q; }
+    if (r) { const pad = 6; spot.style.cssText = 'display:block;left:' + (r.left - pad) + 'px;top:' + (r.top - pad) + 'px;width:' + (r.width + pad * 2) + 'px;height:' + (r.height + pad * 2) + 'px'; $('tour').classList.remove('dim'); }
+    else { spot.style.display = 'none'; $('tour').classList.add('dim'); }
+    const cw = Math.min(330, vw - 24); card.style.width = cw + 'px'; card.style.left = '0px'; card.style.top = '0px';
+    const ch = card.offsetHeight; let x = (vw - cw) / 2, y = (vh - ch) / 2;
+    if (r) { x = Math.max(12, Math.min(vw - cw - 12, r.left + r.width / 2 - cw / 2)); y = r.top > vh / 2 ? r.top - ch - 18 : r.bottom + 18; y = Math.max(12, Math.min(vh - ch - 12, y)); }
+    card.style.left = x + 'px'; card.style.top = y + 'px';
+  }
+  T.start = function () { if (T.on) return; if (GR.ui && GR.ui.closePops) GR.ui.closePops(); const hm = $('helpModal'); if (hm) hm.classList.remove('on'); build(); T.on = true; T.i = 0; $('tour').classList.add('on'); show(); };
+  T.end = function () { T.on = false; mark(); const d = $('tour'); if (d) d.classList.remove('on'); };
+  T.maybe = function () { if (seen()) return false; setTimeout(() => { if (!seen() && !T.on) T.start(); }, 1400); return true; };
+  T.bind = function () { const b = $('tourBtn'); if (b) b.onclick = () => T.start(); };
 })();
 
 </script>
@@ -3398,9 +3463,10 @@ GR.LOOKS = [
   try {
     const auto = await GR.store.loadAuto();
     if (auto) GR.store.apply(auto);
-    else { const p = GR.store.PRESETS[0]; GR.store.apply(GR.store.presetRec(p)); GR.toast('Draw with the Pencil, or press Bloom', 3200); }
+    else { const p = GR.store.PRESETS[0]; GR.store.apply(GR.store.presetRec(p)); if (!(GR.tour && GR.tour.maybe())) GR.toast('Draw with the Pencil, or press Bloom', 3200); }
   } catch (e) { console.error(e); }
   GR.unsaved = false;
+  if (GR.tour) GR.tour.bind();
   R.dirty();
 
   /* frame loop */
