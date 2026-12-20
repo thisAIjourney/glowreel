@@ -577,7 +577,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button></p>
-        <p class="note" id="verNote">GlowReel build 2026-12-20 14:53 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
+        <p class="note" id="verNote">GlowReel build 2026-12-20 15:01 UTC · <button class="linkbtn" id="updBtn">Check for update</button></p>
         <p class="keys">Keys: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p></div>
     </div>
   </div></div>
@@ -2716,10 +2716,13 @@ GR.LOOKS = [
   E.draw = function (ctx, w, h, scheme, still) {
     scheme = scheme || GR.state.eq; if (!scheme) return;
     const A = GR.audio, live = !still && !!(A && (A.musicPlaying() || A.micOn)), now = performance.now(), dt = Math.min(.1, (now - last) / 1000 || .016); last = now;
-    let moving = live;
+    const Bl = GR.bloom, bp = (!still && Bl && Bl.active && Bl.total) ? Math.min(1, Bl.pos / Bl.total) : 1;   // during Bloom the panel builds up with the drawing
+    const grow = (i) => { const x = Math.max(0, Math.min(1, (bp * 1.3 - i / N * .6) / .4)); return x * x * (3 - 2 * x); };
+    let moving = live || bp < 1;
     for (let i = 0; i < N; i++) {
       let t = idle[i];
       if (live) { const m = GR.beat.meter[i] || 0; t = Math.min(1, m * (1.5 + i * .05)); t = Math.pow(t, .85); }
+      t *= grow(i);
       if (still) { cur[i] = idle[i]; peak[i] = idle[i]; continue; }
       const k = t > cur[i] ? 1 - Math.pow(.0005, dt) : 1 - Math.pow(.08, dt);
       cur[i] += (t - cur[i]) * k; if (Math.abs(t - cur[i]) > .004) moving = true;
@@ -2729,6 +2732,7 @@ GR.LOOKS = [
     ctx.save();
     const mine = GR.state.color || '#3df5ff';
     for (let i = 0; i < N; i++) {
+      const gi = grow(i); if (gi < .01) continue;
       const lit = Math.round(cur[i] * ROWS), pr = Math.min(ROWS - 1, Math.round(peak[i] * ROWS));
       for (let r = 0; r < ROWS; r++) {
         const x = x0 + i * pitch + (pitch - bw) / 2, y = base - (r + 1) * rowH + (rowH - sh) / 2, rr = r / (ROWS - 1);
@@ -2740,7 +2744,7 @@ GR.LOOKS = [
           ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = scheme === 'mine' ? .22 : 1; ctx.fillStyle = glow;
           ctx.fillRect(x - bw * .14, y - sh * .16, bw * 1.28, sh * 1.32);
           ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = isPk && !on ? .9 : 1; ctx.fillStyle = core;
-        } else { ctx.globalAlpha = 1; ctx.fillStyle = dim; }
+        } else { ctx.globalAlpha = gi; ctx.fillStyle = dim; }
         ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, bw, sh, sh * .28) : ctx.rect(x, y, bw, sh); ctx.fill();
       }
     }
