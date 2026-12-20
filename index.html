@@ -295,6 +295,15 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
 #lassoBar{width:max-content}
 #lassoBar .lsHint{color:var(--mute);font-size:11px;max-width:190px;line-height:1.25}
 
+#galleryModal .sheet{width:min(900px,100%)}
+#galTabs{margin-bottom:12px;overflow:hidden}
+#galTabs button{flex:1;padding:0 6px;font-size:13px}
+#galleryModal .sheet .grid{grid-template-columns:repeat(5,1fr);gap:10px}
+#galleryModal .card .act{padding:5px 8px 8px}
+#galleryModal .card .meta{font-size:13px}
+#galleryModal .saverow{margin-bottom:8px}
+#galleryModal h3{margin:8px 0}
+
 </style>
 </head>
 <body>
@@ -476,6 +485,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <div id="frameList"></div>
         <div class="row" style="margin-top:8px"><button class="chip" id="frameTint" aria-pressed="false">Use my color</button></div>
         <h4>Live equalizer</h4>
+        <div class="row" id="eqStyleChips" style="flex-wrap:wrap;gap:6px;margin-bottom:6px"></div>
         <div class="row" id="eqChips" style="flex-wrap:wrap;gap:6px"></div>
         <p class="note">An LED panel that dances when music or the mic is on.</p>
         <h4>Export</h4>
@@ -537,12 +547,17 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
   <!-- ===== modals ===== -->
   <div id="galleryModal" class="modal" role="dialog" aria-label="Gallery"><div class="sheet">
     <header><h2>Gallery</h2><button class="pill" id="galClose">Close</button></header>
-    <div class="saverow"><input id="saveName" type="text" placeholder="Name this canvas" maxlength="40" aria-label="Canvas name"><button class="pill main" id="saveBtn">Save current</button></div>
-    <p class="note" id="galNote"></p>
-    <div class="saverow bkrow"><button class="pill" id="bkSave">Back up all canvases</button><label class="pill bkfile">Restore from backup<input type="file" id="bkFile"></label></div>
-    <p class="note" id="bkNote"></p>
-    <h3>Your canvases <span id="galPager"></span></h3><div class="grid" id="galUser"></div>
-    <h3>Starter presets</h3><div class="grid" id="galPresets"></div>
+    <div class="seg tabs" id="galTabs"></div>
+    <section id="galMine">
+      <div class="saverow"><input id="saveName" type="text" placeholder="Name this canvas" maxlength="40" aria-label="Canvas name"><button class="pill main" id="saveBtn">Save current</button></div>
+      <div class="saverow bkrow"><button class="pill" id="bkSave">Back up all canvases</button><label class="pill bkfile">Restore from backup<input type="file" id="bkFile"></label></div>
+      <p class="note" id="galNote"></p><p class="note" id="bkNote"></p>
+      <h3>Your canvases <span id="galPager"></span></h3><div class="grid" id="galUser"></div>
+    </section>
+    <section id="galPre" hidden>
+      <div class="grid" id="galPresets"></div>
+      <p class="note" id="galPreNote" style="text-align:center;margin:10px 0 0"></p>
+    </section>
   </div></div>
 
   <div id="exportModal" class="modal" role="dialog" aria-label="Export"><div class="sheet" style="width:min(560px,100%)">
@@ -598,7 +613,7 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
         <p><b style="text-decoration:underline">Keys</b>: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button> · <button class="linkbtn" id="penCheck">Pen check</button></p>
         <button class="pill main" id="updBtn" style="width:100%;height:60px;font-size:24px;font-weight:800;margin:10px 0 4px">Check for update</button>
-        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-20 22:12 UTC</p>
+        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-20 22:24 UTC</p>
         </div>
     </div>
   </div></div>
@@ -2133,7 +2148,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (tmp) H.ops.push(tmp);
     try { return {
       id: id || GR.uid(), name: name || 'Untitled', ts: Date.now(), thumb: thumb(),
-      bg: { ...st.bg }, frame: st.frame ? { ...st.frame } : null, eq: st.eq || null, eqPal: st.eqPal || null, preset: st.preset ? { ...st.preset } : null, transparent: st.transparent, aspect: st.aspect, layers: JSON.stringify(GR.layers), layer: st.layer,
+      bg: { ...st.bg }, frame: st.frame ? { ...st.frame } : null, eq: st.eq || null, eqStyle: st.eqStyle || 'led', eqPal: st.eqPal || null, preset: st.preset ? { ...st.preset } : null, transparent: st.transparent, aspect: st.aspect, layers: JSON.stringify(GR.layers), layer: st.layer,
       bloom: { speed: st.bloomSpeed, segments: H.bloomOps().reduce((n, o) => n + R.unitCount(o), 0) },
       ops: H.serialize(), extra: S.extras(),
     }; } finally { if (tmp) H.ops.pop(); }
@@ -2142,6 +2157,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     if (GR.live && GR.live.shape) GR.live.cancel();
     const st = GR.state;
     st.bg = { color: rec.bg.color, pattern: rec.bg.pattern }; st.transparent = !!rec.transparent; st.frame = GR.frames ? GR.frames.clean(rec.frame) : null; st.eq = GR.eq ? GR.eq.clean(rec.eq) : null;
+    st.eqStyle = GR.eq ? GR.eq.cleanStyle(rec.eqStyle) : 'led';
     st.eqPal = rec.eqPal && GR.PALETTES[rec.eqPal] ? rec.eqPal : null;
     st.preset = rec.preset && typeof rec.preset.id === 'string' ? { id: rec.preset.id.slice(0, 24), pal: rec.preset.pal && GR.PALETTES[rec.preset.pal] ? rec.preset.pal : null } : null;
     if (rec.bloom && rec.bloom.speed) GR.bloom.setSpeed(rec.bloom.speed);
@@ -2315,13 +2331,201 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
       } },
     { id: 'p-blank', name: 'Blank Midnight', mode: 'draw', sym: 1, mirror: false, bg: { color: '#0b1030', pattern: 'dots' }, build() { return []; } },
   ];
-  S.presetRec = function (p) { return { id: p.id, name: p.name, bg: p.bg, eq: p.eq || null, preset: { id: p.id, pal: null }, transparent: false, ops: JSON.stringify(p.build().map(o => ({ ...o, oc: o.color, or: !!o.rainbow }))) }; };
+  /* ---------- more starters: music, dancing, seasonal, signs, scenes ---------- */
+  const TAU2 = GR.TAU, CL = { cy: '#3df5ff', pk: '#ff3dd8', yl: '#ffd84d', gr: '#b6ff3d', pu: '#8a5cff', or: '#ff7a3d', rd: '#ff3d5a', wh: '#ffffff', bl: '#2f8bff', mint: '#3dffb0' };
+  const circ = (cx, cy, r, n = 64) => curve(n, t => [cx + Math.cos(t * TAU2) * r, cy + Math.sin(t * TAU2) * r]);
+  const ell = (cx, cy, rx, ry, n = 64) => curve(n, t => [cx + Math.cos(t * TAU2) * rx, cy + Math.sin(t * TAU2) * ry]);
+  const arc = (cx, cy, r, a0, a1, n = 40) => curve(n, t => { const a = a0 + (a1 - a0) * t; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; });
+  const rect = (x0, y0, x1, y1) => poly([[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]);
+  const XF = (pts, deg, dx, dy, sc = 1) => { const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return pts.map(p => [+((p[0] * c - p[1] * s) * sc + dx).toFixed(1), +((p[0] * s + p[1] * c) * sc + dy).toFixed(1), p[2], +(p[3] * sc).toFixed(1)]); };
+  const neon = (c, size, pts, sym = 1, mirror = false) => [stroke('glow', c, size, pts, sym, mirror), stroke('pencil', '#ffffff', Math.max(2, size * .32), pts, sym, mirror)];
+  const dot = (x, y, c, size) => stroke('glow', c, size, [[x, y, 1, 0], [x + .5, y, 1, .5]], 1, false);
+  const starPts = (cx, cy, R, r, n = 5, rot = -Math.PI / 2) => { const a = []; for (let i = 0; i <= n * 2; i++) { const rr = i % 2 ? r : R, t = rot + i * Math.PI / n; a.push([cx + Math.cos(t) * rr, cy + Math.sin(t) * rr]); } return poly(a, 8); };
+  const heartPts = (s, dy = 10) => curve(110, t => { const a = t * TAU2; return [s * 16 * Math.pow(Math.sin(a), 3), -s * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) + dy]; });
+  const flat = (arr) => arr.reduce((a, b) => a.concat(b), []);
+  const dance = (ops, style, amt, px, py) => { const id = 'pd' + GR.uid(); ops.forEach(o => { o.dn = { id, style, amt, px, py }; }); return ops; };
+  const GLY = {   // a tiny neon letter font, 0..1 wide and tall
+    O: [Array.from({ length: 37 }, (_, i) => [.5 + .5 * Math.cos(i / 36 * TAU2), .5 + .5 * Math.sin(i / 36 * TAU2)])],
+    P: [[[0, 1], [0, 0], [.78, 0], [1, .14], [1, .4], [.78, .55], [0, .55]]],
+    E: [[[1, 0], [0, 0], [0, 1], [1, 1]], [[0, .5], [.75, .5]]],
+    N: [[[0, 1], [0, 0], [1, 1], [1, 0]]],
+    L: [[[0, 0], [0, 1], [1, 1]]],
+    I: [[[.5, 0], [.5, 1]], [[.15, 0], [.85, 0]], [[.15, 1], [.85, 1]]],
+    V: [[[0, 0], [.5, 1], [1, 0]]],
+    D: [[[0, 0], [0, 1], [.55, 1], [1, .7], [1, .3], [.55, 0], [0, 0]]],
+    A: [[[0, 1], [.5, 0], [1, 1]], [[.2, .65], [.8, .65]]],
+    R: [[[0, 1], [0, 0], [.78, 0], [1, .14], [1, .4], [.78, .55], [0, .55]], [[.5, .55], [1, 1]]],
+    B: [[[0, 0], [0, 1], [.75, 1], [1, .8], [1, .62], [.75, .5], [0, .5]], [[.75, .5], [1, .36], [1, .18], [.75, 0], [0, 0]]],
+  };
+  const word = (str, cx, cy, h, color, size = 9) => {
+    const w = h * .62, gap = h * .24, total = str.length * w + (str.length - 1) * gap; let x = cx - total / 2; const out = [];
+    for (const ch of str) {
+      (GLY[ch] || []).forEach(g => { out.push(...neon(color, size, poly(g.map(q => [x + q[0] * w, cy - h / 2 + q[1] * h]), 8))); });
+      x += w + gap;
+    }
+    return out;
+  };
+  const NEW = [
+    /* ---- starters ---- */
+    { id: 'p-mandala', name: 'Mandala', cat: 'start', mode: 'kaleido', sym: 12, mirror: true, bg: { color: '#07040f', pattern: 'solid' },
+      build() {
+        return [
+          stroke('glow', '#ff3dd8', 7, curve(60, t => { const a = .24 * Math.sin(t * Math.PI), r = 50 + 230 * t; return [Math.cos(a) * r, Math.sin(a) * r]; }), 12, true),
+          stroke('glow', '#3df5ff', 6, curve(50, t => { const a = .1 * Math.sin(t * Math.PI), r = 40 + 150 * t; return [Math.cos(a) * r, Math.sin(a) * r]; }), 12, true),
+          stroke('dual', '#ffd84d', 5, curve(60, t => { const a = .5 * t, r = 285 + 14 * Math.sin(t * 30); return [Math.cos(a) * r, Math.sin(a) * r]; }), 12, true),
+          stroke('beads', '#ffffff', 5, poly([[215, 0], [262, 0]], 12), 24, false), stroke('glow', '#8a5cff', 6, circ(0, 0, 36), 1, false),
+        ];
+      } },
+    /* ---- music: equalizers ---- */
+    { id: 'p-eq-radial', name: 'Radial Burst EQ', cat: 'music', mode: 'draw', sym: 1, mirror: false, bg: { color: '#06060f', pattern: 'stars' }, eq: 'spectrum', eqStyle: 'radial',
+      build() { return [...neon(CL.pk, 18, [[0, 45, 1, 0], [.5, 45, 1, .5]]), dot(0, 45, CL.wh, 9)]; } },
+    { id: 'p-eq-mirror', name: 'Mirror EQ', cat: 'music', mode: 'draw', sym: 1, mirror: false, bg: { color: '#0a0620', pattern: 'gradient' }, eq: 'spectrum', eqStyle: 'mirror',
+      build() { return [...neon(CL.cy, 7, poly([[-250, -250], [0, -215], [250, -250]])), ...neon(CL.pk, 5, poly([[-170, -270], [0, -245], [170, -270]]))]; } },
+    { id: 'p-eq-wave', name: 'Neon Wave EQ', cat: 'music', mode: 'draw', sym: 1, mirror: false, bg: { color: '#050a1a', pattern: 'dots' }, eq: 'spectrum', eqStyle: 'wave',
+      build() { return [...neon(CL.yl, 8, starPts(0, -245, 30, 12, 4)), dot(-120, -230, CL.cy, 12), dot(120, -230, CL.pk, 12), dot(-200, -210, CL.pu, 8), dot(200, -210, CL.gr, 8)]; } },
+    { id: 'p-eq-rings', name: 'Pulse Rings EQ', cat: 'music', mode: 'draw', sym: 1, mirror: false, bg: { color: '#08051a', pattern: 'gradient' }, eq: 'spectrum', eqStyle: 'rings',
+      build() { return [...neon(CL.wh, 16, [[0, 45, 1, 0], [.5, 45, 1, .5]])]; } },
+    { id: 'p-eq-sky', name: 'Skyline EQ', cat: 'music', mode: 'draw', sym: 1, mirror: false, bg: { color: '#0d0620', pattern: 'gradient' }, eq: 'spectrum', eqStyle: 'skyline',
+      build() { return [...neon(CL.yl, 6, ell(180, -200, 46, 46)), dot(-250, -240, CL.wh, 6), dot(-150, -270, CL.wh, 5), dot(20, -250, CL.wh, 5), dot(-60, -210, CL.wh, 4)]; } },
+    /* ---- music: gear ---- */
+    { id: 'p-phones', name: 'Headphones', cat: 'music', mode: 'draw', sym: 1, mirror: false, bg: { color: '#08051a', pattern: 'gradient' },
+      build() {
+        const out = [...neon(CL.cy, 10, arc(0, 40, 200, Math.PI, Math.PI * 2, 60)), ...neon(CL.pk, 6, arc(0, 40, 168, Math.PI * 1.05, Math.PI * 1.95, 50))];
+        [-1, 1].forEach(s => { out.push(...neon(CL.pk, 9, ell(s * 205, 120, 56, 92)), ...neon(CL.cy, 6, ell(s * 205, 120, 30, 56)), dot(s * 205, 120, CL.yl, 18)); });
+        [-1, 1].forEach(s => { out.push(stroke('glow', CL.yl, 5, arc(s * 205, 120, 110, s < 0 ? Math.PI * .75 : -Math.PI * .25, s < 0 ? Math.PI * 1.25 : Math.PI * .25, 20), 1, false), stroke('glow', CL.gr, 4, arc(s * 205, 120, 140, s < 0 ? Math.PI * .8 : -Math.PI * .2, s < 0 ? Math.PI * 1.2 : Math.PI * .2, 20), 1, false)); });
+        return out;
+      } },
+    { id: 'p-guitar', name: 'Guitar', cat: 'music', mode: 'draw', sym: 1, mirror: false, bg: { color: '#120a06', pattern: 'stars' },
+      build() {
+        const body = [...neon(CL.or, 9, ell(0, 120, 104, 96)), ...neon(CL.or, 9, ell(0, 5, 76, 70)), ...neon(CL.yl, 6, circ(0, 55, 34)), ...neon(CL.pk, 5, poly([[-48, 190], [48, 190]]))];
+        const neck = [...neon(CL.cy, 7, poly([[-13, -60], [-13, -250]])), ...neon(CL.cy, 7, poly([[13, -60], [13, -250]])), ...neon(CL.pk, 7, rect(-26, -250, 26, -305)), ...neon(CL.wh, 2.6, poly([[0, -250], [0, 150]]))];
+        const all = [...body, ...neck]; return all.map(o => ({ ...o, pts: XF(o.pts, 28, -20, 0, .95) }));
+      } },
+    { id: 'p-piano', name: 'Piano Keys', cat: 'music', mode: 'draw', sym: 1, mirror: false, bg: { color: '#070816', pattern: 'gradient' },
+      build() {
+        const out = [], x0 = -280, kw = 80, y0 = -90, y1 = 150;
+        out.push(...neon(CL.cy, 8, rect(x0, y0, x0 + kw * 7, y1)));
+        for (let i = 1; i < 7; i++) out.push(stroke('glow', CL.cy, 5, poly([[x0 + i * kw, y0], [x0 + i * kw, y1]]), 1, false));
+        [1, 2, 4, 5, 6].forEach((k, i) => out.push(stroke('glow', i % 2 ? CL.pk : CL.pu, 28, poly([[x0 + k * kw, y0 + 20], [x0 + k * kw, y0 + 110]]), 1, false), stroke('pencil', '#ffffff', 3, poly([[x0 + k * kw - 6, y0 + 20], [x0 + k * kw - 6, y0 + 95]]), 1, false)));
+        out.push(...neon(CL.yl, 6, starPts(0, -190, 36, 14, 5)));
+        return out;
+      } },
+    { id: 'p-boombox', name: 'Boombox', cat: 'music', mode: 'draw', sym: 1, mirror: false, bg: { color: '#10061c', pattern: 'dots' },
+      build() {
+        const out = [...neon(CL.pk, 9, rect(-290, -50, 290, 190)), ...neon(CL.cy, 7, poly([[-200, -50], [-200, -130], [200, -130], [200, -50]])), ...neon(CL.yl, 6, rect(-95, -15, 95, 60)), ...neon(CL.gr, 4, circ(-45, 25, 14)), ...neon(CL.gr, 4, circ(45, 25, 14)), dot(-70, 120, CL.yl, 14), dot(0, 120, CL.cy, 14), dot(70, 120, CL.pk, 14)];
+        [-1, 1].forEach((s, i) => { out.push(...dance([...neon(CL.cy, 9, circ(s * 195, 70, 82)), ...neon(CL.pk, 6, circ(s * 195, 70, 50)), stroke('glow', CL.yl, 26, [[s * 195, 70, 1, 0], [s * 195 + .5, 70, 1, .5]], 1, false)], 'pulse', .75, s * 195, 70)); });
+        return out;
+      } },
+    /* ---- dancing ---- */
+    { id: 'p-dheart', name: 'Beat Heart', cat: 'dance', dance: true, mode: 'draw', sym: 1, mirror: false, bg: { color: '#14060f', pattern: 'stars' },
+      build() { return dance([stroke('glow', '#ff3d7a', 10, heartPts(13), 1, false), stroke('dual', '#ff3dd8', 6, heartPts(9.5), 1, false), stroke('glow', '#ffd1dc', 4, heartPts(6), 1, false), stroke('pencil', '#ffffff', 2.5, heartPts(3), 1, false)], 'pulse', .7, 0, 10); } },
+    { id: 'p-dstar', name: 'Spin Star', cat: 'dance', dance: true, mode: 'draw', sym: 1, mirror: false, bg: { color: '#060818', pattern: 'stars' },
+      build() { return dance([...neon(CL.yl, 10, starPts(0, 0, 250, 105)), ...neon(CL.pk, 6, starPts(0, 0, 170, 70)), ...neon(CL.cy, 5, circ(0, 0, 40))], 'spin', .5, 0, 0); } },
+    { id: 'p-dnote', name: 'Bounce Note', cat: 'dance', dance: true, mode: 'draw', sym: 1, mirror: false, bg: { color: '#0a0520', pattern: 'gradient' },
+      build() {
+        const head = XF(ell(0, 0, 72, 52), -22, -70, 130), stem = poly([[-8, 118], [-8, -170]]), flag = curve(30, t => [-8 + 130 * Math.sin(t * 1.5) * t, -170 + 230 * t * (1 - .4 * t)]);
+        return dance([...neon(CL.cy, 10, head), stroke('glow', CL.cy, 30, [[-70, 130, 1, 0], [-69, 130, 1, 1]], 1, false), ...neon(CL.pk, 9, stem), ...neon(CL.yl, 9, flag)], 'bounce', .8, 0, 0);
+      } },
+    { id: 'p-datom', name: 'Spin Atom', cat: 'dance', dance: true, mode: 'draw', sym: 1, mirror: false, bg: { color: '#06081a', pattern: 'dots' },
+      build() {
+        const orb = (deg, c) => XF(ell(0, 0, 270, 90), deg, 0, 0), out = [];
+        out.push(...dance([...[0, 60, 120].flatMap((d, i) => neon([CL.cy, CL.pk, CL.gr][i], 7, orb(d))), dot(270, 0, CL.yl, 22), dot(-135, 234, CL.pk, 22)], 'spin', .35, 0, 0));
+        out.push(stroke('glow', CL.yl, 44, [[0, 0, 1, 0], [.5, 0, 1, .5]], 1, false), stroke('glow', CL.wh, 18, [[0, 0, 1, 0], [.5, 0, 1, .5]], 1, false));
+        return out;
+      } },
+    { id: 'p-dbolt', name: 'Shake Bolt', cat: 'dance', dance: true, mode: 'draw', sym: 1, mirror: false, bg: { color: '#0a0818', pattern: 'gradient' },
+      build() { const bolt = poly([[60, -280], [-100, 20], [-10, 20], [-70, 250], [120, -50], [20, -50], [60, -280]], 9); return dance([...neon(CL.yl, 12, bolt), ...neon(CL.or, 6, poly([[40, -230], [-70, 0], [20, 0], [-40, 190]], 9))], 'shake', .9, 0, 0); } },
+    { id: 'p-dpalm', name: 'Sway Palm', cat: 'dance', dance: true, mode: 'draw', sym: 1, mirror: false, bg: { color: '#120720', pattern: 'gradient' },
+      build() {
+        const trunk = curve(40, t => [-45 * Math.sin(t * 1.9) * t, 210 - 300 * t]), top = [-70, -92], out = [...neon(CL.or, 12, trunk)];
+        [[-1, 1.0], [-1, .55], [1, 1.0], [1, .55], [-.25, 1.2], [.35, 1.15]].forEach(([d, k], i) => out.push(...neon(i % 2 ? CL.gr : CL.mint, 9, curve(34, t => [top[0] + d * 210 * t * k, top[1] - 105 * k * Math.sin(t * Math.PI * .85) + 120 * t * t])))); 
+        out.push(dot(-62, -70, CL.yl, 18), dot(-40, -62, CL.yl, 16));
+        const sun = [...neon(CL.pk, 6, circ(190, -190, 52))];
+        return [...dance(out, 'sway', .7, -20, 200), ...sun, ...neon(CL.cy, 5, poly([[-330, 214], [330, 214]]))];
+      } },
+    /* ---- seasonal ---- */
+    { id: 'p-tree', name: 'Christmas Tree', cat: 'season', mode: 'draw', sym: 1, mirror: false, bg: { color: '#040c12', pattern: 'stars' },
+      build() {
+        const out = [], tier = (y0, y1, w, c) => out.push(...neon(c, 9, poly([[0, y0], [-w, y1], [-w * .45, y1 - 14], [-w * .8, y1 + 20], [w * .8, y1 + 20], [w * .45, y1 - 14], [w, y1], [0, y0]], 9)));
+        tier(-210, -60, 120, '#3dff7a'); tier(-120, 40, 170, '#3dff7a'); tier(-30, 150, 220, '#3dff7a');
+        out.push(...neon('#ff9d3d', 9, rect(-30, 170, 30, 230)), ...neon(CL.yl, 8, starPts(0, -245, 36, 15, 5)));
+        [[-60, -90, CL.rd], [50, -140, CL.yl], [-110, 30, CL.yl], [30, 10, CL.rd], [110, 60, CL.cy], [-40, 110, CL.pk], [140, 130, CL.rd], [-150, 125, CL.cy]].forEach(([x, y, c]) => out.push(dot(x, y, c, 20)));
+        out.push(...neon(CL.rd, 4, curve(40, t => [-130 + 260 * t, -40 + 50 * Math.sin(t * Math.PI * 3) + 60 * t])));
+        return out;
+      } },
+    { id: 'p-pumpkin', name: 'Pumpkin', cat: 'season', mode: 'draw', sym: 1, mirror: false, bg: { color: '#0d0618', pattern: 'stars' },
+      build() {
+        const out = [...neon('#ff8a1f', 10, ell(0, 30, 100, 128)), ...neon('#ff8a1f', 9, ell(-92, 34, 70, 120)), ...neon('#ff8a1f', 9, ell(92, 34, 70, 120)), ...neon(CL.gr, 11, curve(20, t => [-6 + 30 * t * t, -108 - 62 * t]))];
+        out.push(...neon(CL.yl, 8, poly([[-85, -10], [-45, -10], [-65, -52], [-85, -10]], 8)), ...neon(CL.yl, 8, poly([[45, -10], [85, -10], [65, -52], [45, -10]], 8)), ...neon(CL.yl, 7, poly([[0, 25], [-16, 55], [16, 55], [0, 25]], 8)));
+        out.push(...neon(CL.yl, 8, poly([[-100, 80], [-70, 100], [-45, 78], [-22, 104], [0, 80], [22, 104], [45, 78], [70, 100], [100, 80]], 8)));
+        return out;
+      } },
+    { id: 'p-egg', name: 'Easter Egg', cat: 'season', mode: 'draw', sym: 1, mirror: false, bg: { color: '#0b1020', pattern: 'dots' },
+      build() {
+        const egg = (k) => curve(90, t => { const a = t * TAU2; return [Math.sin(a) * 135 * k * (Math.cos(a) > 0 ? .86 : 1), -Math.cos(a) * (Math.cos(a) > 0 ? 200 : 150) * k + 20]; }), out = [...neon(CL.pk, 10, egg(1))];
+        out.push(...neon(CL.cy, 7, curve(50, t => [-122 + 244 * t, -50 + 24 * Math.sin(t * Math.PI * 4)])), ...neon(CL.yl, 7, curve(50, t => [-130 + 260 * t, 50 + 24 * Math.sin(t * Math.PI * 4 + 1.5)])));
+        [[-60, -110], [40, -125], [-20, -150], [70, -85]].forEach(([x, y], i) => out.push(dot(x, y, [CL.gr, CL.pu, CL.yl, CL.wh][i], 14)));
+        [[-70, 120], [0, 135], [75, 118]].forEach(([x, y], i) => out.push(dot(x, y, [CL.gr, CL.cy, CL.pk][i], 16)));
+        return out;
+      } },
+    { id: 'p-july', name: 'Liberty Star', cat: 'season', mode: 'draw', sym: 1, mirror: false, bg: { color: '#050a22', pattern: 'stars' },
+      build() {
+        return [...neon('#ff3d4d', 11, starPts(0, 0, 270, 112)), ...neon('#ffffff', 7, starPts(0, 0, 190, 80)), ...neon('#3d7bff', 6, starPts(0, 0, 112, 48)),
+          stroke('glow', '#ffd84d', 7, poly([[-300, -250], [-250, -210]]), 1, false), stroke('glow', '#ff3d4d', 7, poly([[300, -250], [250, -210]]), 1, false), stroke('glow', '#3d7bff', 7, poly([[-300, 150], [-250, 120]]), 1, false), stroke('glow', '#ffffff', 7, poly([[300, 150], [250, 120]]), 1, false),
+          dot(-300, -250, '#fff', 14), dot(300, -250, '#fff', 14), dot(-300, 150, '#fff', 14), dot(300, 150, '#fff', 14)];
+      } },
+    /* ---- signs ---- */
+    { id: 'p-open', name: 'OPEN Sign', cat: 'signs', mode: 'draw', sym: 1, mirror: false, bg: { color: '#0a0510', pattern: 'solid' },
+      build() { return [...word('OPEN', 0, -10, 170, CL.pk, 10), ...neon(CL.cy, 7, rect(-300, -130, 300, 110)), dot(-300, -130, CL.wh, 12), dot(300, -130, CL.wh, 12), dot(-300, 110, CL.wh, 12), dot(300, 110, CL.wh, 12)]; } },
+    { id: 'p-live', name: 'LIVE Sign', cat: 'signs', mode: 'draw', sym: 1, mirror: false, bg: { color: '#10050a', pattern: 'solid' },
+      build() { return [...word('LIVE', 0, -10, 170, CL.rd, 11), stroke('glow', CL.rd, 24, [[-300, -10, 1, 0], [-299, -10, 1, 1]], 1, false), ...neon(CL.yl, 6, ell(0, -10, 350, 175))]; } },
+    { id: 'p-bar', name: 'BAR Sign', cat: 'signs', mode: 'draw', sym: 1, mirror: false, bg: { color: '#050d14', pattern: 'solid' },
+      build() { return [...word('BAR', 0, 30, 190, CL.cy, 11), ...neon(CL.yl, 8, poly([[-80, -170], [0, -240], [80, -170], [-80, -170]], 8)), ...neon(CL.yl, 6, poly([[0, -170], [0, -110]])), ...neon(CL.yl, 6, poly([[-35, -110], [35, -110]]))]; } },
+    { id: 'p-note', name: 'Music Note Sign', cat: 'signs', mode: 'draw', sym: 1, mirror: false, bg: { color: '#07061a', pattern: 'solid' },
+      build() {
+        const h1 = XF(ell(0, 0, 50, 36), -22, -80, 120), h2 = XF(ell(0, 0, 50, 36), -22, 90, 80);
+        return [...neon(CL.cy, 9, h1), ...neon(CL.cy, 9, h2), ...neon(CL.pk, 8, poly([[-52, 114], [-52, -110], [118, -150], [118, 70]])), ...neon(CL.pk, 8, poly([[-52, -110], [118, -150]])), ...neon(CL.yl, 6, circ(0, -10, 250, 90))];
+      } },
+    { id: 'p-bolt', name: 'Lightning Sign', cat: 'signs', mode: 'draw', sym: 1, mirror: false, bg: { color: '#0a0618', pattern: 'solid' },
+      build() { return [...neon(CL.yl, 12, poly([[60, -250], [-100, 30], [-10, 30], [-70, 240], [120, -40], [20, -40], [60, -250]], 9)), ...neon(CL.cy, 6, circ(0, 0, 285, 90))]; } },
+    /* ---- scenes ---- */
+    { id: 'p-mountain', name: 'Mountain Moon', cat: 'scenes', mode: 'draw', sym: 1, mirror: false, bg: { color: '#070a1e', pattern: 'stars' },
+      build() {
+        const out = [...neon('#f2f0ff', 9, circ(170, -170, 70)), stroke('glow', '#8a5cff', 5, circ(170, -170, 90), 1, false)];
+        out.push(...neon(CL.cy, 8, poly([[-340, 140], [-210, -70], [-120, 30], [-10, -150], [120, 60], [210, -20], [340, 140]], 9)));
+        out.push(...neon(CL.wh, 5, poly([[-246, -10], [-210, -70], [-175, -14], [-205, -30], [-228, -8]], 8)), ...neon(CL.wh, 5, poly([[-50, -80], [-10, -150], [32, -78], [0, -96], [-26, -70]], 8)));
+        for (let i = 1; i <= 4; i++) out.push(stroke('glow', CL.pu, 4, poly([[-300 + i * 30, 140 + i * 24], [300 - i * 30, 140 + i * 24]]), 1, false));
+        return out;
+      } },
+    { id: 'p-ocean', name: 'Ocean Sunset', cat: 'scenes', mode: 'draw', sym: 1, mirror: false, bg: { color: '#150820', pattern: 'gradient' },
+      build() {
+        const out = [], hz = 20;
+        [190, 150, 110, 70].forEach((r, i) => out.push(stroke('glow', ['#ff4d6d', '#ff7a3d', '#ffb13d', '#ffe27a'][i], 9, arc(0, hz, r, Math.PI, Math.PI * 2, 50), 1, false)));
+        out.push(...neon(CL.pk, 5, poly([[-340, hz], [340, hz]])));
+        for (let i = 0; i < 6; i++) out.push(stroke('glow', i % 2 ? CL.cy : CL.bl, 5, curve(80, t => [-330 + 660 * t, hz + 30 + i * 30 + Math.sin(t * TAU2 * (2 + i * .3) + i) * (8 + i * 2)]), 1, false));
+        [[-230, -150], [-170, -190], [-110, -140]].forEach(([x, y]) => out.push(stroke('pencil', '#ffffff', 3, poly([[x - 18, y - 8], [x, y], [x + 18, y - 8]]), 1, false)));
+        return out;
+      } },
+    { id: 'p-planet', name: 'Ringed Planet', cat: 'scenes', mode: 'draw', sym: 1, mirror: false, bg: { color: '#03030d', pattern: 'stars' },
+      build() {
+        const out = [...neon(CL.pu, 10, circ(0, 0, 130)), stroke('glow', CL.pk, 6, arc(0, 0, 100, .3, 1.5), 1, false), stroke('glow', CL.pk, 6, arc(0, 0, 70, .5, 1.3), 1, false), stroke('glow', CL.cy, 5, arc(0, 0, 112, 3.4, 4.5), 1, false)];
+        out.push(...neon(CL.yl, 8, XF(ell(0, 0, 280, 62), -18, 0, 0)), stroke('glow', CL.or, 5, XF(ell(0, 0, 330, 80), -18, 0, 0), 1, false));
+        out.push(...neon(CL.wh, 5, circ(-250, -170, 26)), dot(230, 190, CL.cy, 10), dot(-290, 120, CL.yl, 8));
+        return out;
+      } },
+  ];
+  S.PRESETS.push(...NEW);
+  const CAT = { 'p-lotus': 'start', 'p-aurora': 'start', 'p-spiral': 'start', 'p-waves': 'start', 'p-burst': 'start', 'p-atom': 'start', 'p-blank': 'start', 'p-eq': 'music', 'p-heart': 'season', 'p-snow': 'season', 'p-sun': 'scenes', 'p-city': 'scenes', 'p-galaxy': 'scenes' };
+  S.CATS = [['start', 'Starters'], ['music', 'Music'], ['dance', 'Dance'], ['season', 'Seasonal'], ['signs', 'Signs'], ['scenes', 'Scenes']];
+  S.PRESETS.forEach(p => { p.cat = p.cat || CAT[p.id] || 'start'; });
+  S.PRESETS.sort((a, b) => S.CATS.findIndex(c => c[0] === a.cat) - S.CATS.findIndex(c => c[0] === b.cat) || (a.id === 'p-blank') - (b.id === 'p-blank'));
+  S.presetRec = function (p) { return { id: p.id, name: p.name, bg: p.bg, eq: p.eq || null, eqStyle: p.eqStyle || 'led', preset: { id: p.id, pal: null }, transparent: false, ops: JSON.stringify(p.build().map(o => ({ ...o, oc: o.color, or: !!o.rainbow }))) }; };
   S.presetThumb = function (p) {
     const c = document.createElement('canvas'); c.width = c.height = 240; const x = c.getContext('2d');
     x.setTransform(240 / 760, 0, 0, 240 / 760, 120, 120);
     R.drawBG(x, 760, 760, p.bg);
     for (const op of p.build()) { if (op.t === 's') R.drawOp(x, op); }
-    if (p.eq && GR.eq) GR.eq.draw(x, 760, 760, p.eq, true);
+    if (p.eq && GR.eq) GR.eq.draw(x, 760, 760, p.eq, true, p.eqStyle);
     try { return c.toDataURL('image/jpeg', .72); } catch (e) { return ''; }
   };
 })();
@@ -2798,7 +3002,10 @@ GR.LOOKS = [
 (function () {
   const E = GR.eq = {}, N = 16, ROWS = 14, TAU = Math.PI * 2;
   E.SCHEMES = [['spectrum', 'Spectrum'], ['level', 'Level'], ['mine', 'My color']];
+  E.STYLES = [['led', 'LED panel'], ['radial', 'Radial burst'], ['mirror', 'Mirrored bars'], ['wave', 'Neon wave'], ['rings', 'Pulse rings'], ['skyline', 'Skyline']];
   E.clean = (x) => (typeof x === 'string' && E.SCHEMES.some(s => s[0] === x)) ? x : null;
+  E.cleanStyle = (x) => (typeof x === 'string' && E.STYLES.some(s => s[0] === x)) ? x : 'led';
+  E.setStyle = (x) => { GR.state.eqStyle = E.cleanStyle(x); GR.R.dirty(); GR.store && GR.store.scheduleAuto(); GR.emit && GR.emit('eq'); };
   E.set = (s) => { GR.state.eq = E.clean(s); GR.R.dirty(); GR.store && GR.store.scheduleAuto(); GR.emit && GR.emit('eq'); };
   const idle = []; for (let i = 0; i < N; i++) idle.push(.2 + .5 * Math.abs(Math.sin(i * .62 + .9)) * (1 - i * .018));
   const cur = new Array(N).fill(0).map((_, i) => idle[i]), peak = cur.slice(), pk = new Array(N).fill(0); let last = 0;
@@ -2807,8 +3014,72 @@ GR.LOOKS = [
     if (scheme === 'level') { const k = r < .45 ? 185 - (r / .45) * 65 : r < .75 ? 120 - ((r - .45) / .3) * 65 : 55 - ((r - .75) / .25) * 80; return k; }
     return 170 + i * 21;
   }
-  E.draw = function (ctx, w, h, scheme, still) {
+  let phase = 0;
+  /* ---- the other equalizer looks: same 16 smoothed bands, different shapes ---- */
+  function drawStyle(ctx, w, h, scheme, still, style, grow, live) {
+    const mine = GR.state.color || '#3df5ff', P = !still && scheme !== 'mine' && GR.state.eqPal && GR.PALETTES[GR.state.eqPal];
+    const palCol = (f) => { const c = P[Math.min(P.length - 1, Math.floor(Math.max(0, Math.min(.999, f)) * P.length))], q = GR.hex2rgb(c), lum = (q[0] + q[1] + q[2]) / 765; return lum < .45 ? GR.mix(c, '#ffffff', (.45 - lum) * 1.3) : c; };
+    const rgb = (i, v) => scheme === 'mine' ? GR.hex2rgb(mine) : P ? GR.hex2rgb(palCol(scheme === 'level' ? v : i / (N - 1))) : GR.hex2rgb(GR.hsl2hex(hueAt(scheme, i, v), 100, 58));
+    const css = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`, m = Math.min(w, h), cy = h * .06;
+    const val = (i) => Math.max(0, Math.min(1, cur[i] * grow(i)));
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const glowLine = (c, lw, x0, y0, x1, y1) => {
+      ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = css(c, .2); ctx.lineWidth = lw * 2.6; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = css(c, 1); ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    };
+    if (style === 'radial') {
+      const K = 64, R0 = m * .1, L = m * .3;
+      for (let k = 0; k < K; k++) {
+        const u = k / K * 2, f = u <= 1 ? u : 2 - u, b = Math.min(N - 1, Math.round(f * (N - 1))), a = k / K * TAU - Math.PI / 2, v = val(b), c = rgb(b, v);
+        if (grow(b) < .01) continue;
+        const r1 = R0 + 6 + L * v, ca = Math.cos(a), sa = Math.sin(a);
+        glowLine(c, m * .0075, ca * R0, cy + sa * R0, ca * r1, cy + sa * r1);
+        const pr = R0 + 6 + L * Math.min(1, peak[b] * grow(b)); if (pr > r1 + 3) { ctx.fillStyle = css(c, .9); ctx.beginPath(); ctx.arc(ca * pr, cy + sa * pr, m * .005, 0, TAU); ctx.fill(); }
+      }
+      const c0 = rgb(8, .5); ctx.strokeStyle = css(c0, .8); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, cy, R0 - 4, 0, TAU); ctx.stroke();
+    } else if (style === 'mirror') {
+      const J = 32, pitch = w * .8 / J, bw = pitch * .68, maxH = h * .2;
+      for (let j = 0; j < J; j++) {
+        const b = Math.min(N - 1, Math.floor(Math.abs(j - 15.5))), v = val(b); if (grow(b) < .01) continue; const c = rgb(b, v), hh = Math.max(4, v * maxH), x = -w * .4 + j * pitch + (pitch - bw) / 2;
+        ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = css(c, .2); ctx.fillRect(x - bw * .25, cy - hh - 4, bw * 1.5, hh * 2 + 8);
+        ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = css(c, 1); ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, cy - hh, bw, hh * 2, bw * .45) : ctx.rect(x, cy - hh, bw, hh * 2); ctx.fill();
+        const pk = Math.max(hh, Math.min(1, peak[b] * grow(b)) * maxH); if (pk > hh + 3) { ctx.fillStyle = css(c, .85); ctx.fillRect(x, cy - pk - 5, bw, 3); ctx.fillRect(x, cy + pk + 2, bw, 3); }
+      }
+      ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(-w * .4, cy - 1, w * .8, 2);
+    } else if (style === 'wave') {
+      const M = 80, W = w * .84, A = h * .17;
+      const g = ctx.createLinearGradient(-W / 2, 0, W / 2, 0); for (let i = 0; i < N; i++) { const q = rgb(i, val(i)); g.addColorStop(i / (N - 1), css(q, 1)); }
+      for (let pass = 0; pass < 2; pass++) {
+        const pts = []; for (let k = 0; k < M; k++) { const f = k / (M - 1), bi = f * (N - 1), i0 = Math.floor(bi), i1 = Math.min(N - 1, i0 + 1), amp = val(i0) + (val(i1) - val(i0)) * (bi - i0), env = Math.pow(Math.sin(Math.PI * f), .55); pts.push([-W / 2 + W * f, cy + (pass ? -.55 : 1) * A * amp * env * Math.sin(k * .42 - phase * (pass ? .8 : 1) + pass * 1.6)]); }
+        const path = () => { ctx.beginPath(); pts.forEach((q, k) => k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); };
+        ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = g; ctx.globalAlpha = pass ? .1 : .18; ctx.lineWidth = m * .05; path(); ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = pass ? .55 : 1; ctx.lineWidth = m * (pass ? .006 : .0095); path(); ctx.stroke(); ctx.globalAlpha = 1;
+      }
+    } else if (style === 'rings') {
+      const R0 = m * .06, gap = m * .034, RN = 8;
+      for (let i = 0; i < RN; i++) {
+        const b = i * 2, v = Math.max(val(b), val(b + 1)), c = rgb(b, v), r = (R0 + i * gap) * (1 + .2 * v), lw = m * (.005 + .016 * v);
+        if (grow(b) < .01) continue;
+        ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = css(c, .16 + .2 * v); ctx.lineWidth = lw * 2.8; ctx.beginPath(); ctx.arc(0, cy, r, 0, TAU); ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = css(c, .55 + .45 * v); ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(0, cy, r, 0, TAU); ctx.stroke();
+      }
+      const BT = GR.beat; if (live && BT && BT.pulse > .05) { const c = rgb(6, 1); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = css(c, BT.pulse * .55); ctx.lineWidth = m * .01; ctx.beginPath(); ctx.arc(0, cy, R0 + (1 - BT.pulse) * m * .36 + m * .1, 0, TAU); ctx.stroke(); }
+    } else {   // skyline
+      const base = h * .3, pitch = w * .8 / N, bw = pitch * .8, maxH = h * .42;
+      for (let i = 0; i < N; i++) {
+        const v = val(i); if (grow(i) < .01) continue; const c = rgb(i, v), ht = Math.max(16, (.12 + .88 * v) * maxH), x = -w * .4 + i * pitch + (pitch - bw) / 2;
+        ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = css(c, .2); ctx.lineWidth = 9; ctx.strokeRect(x, base - ht, bw, ht);
+        ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(8,6,24,.55)'; ctx.fillRect(x, base - ht, bw, ht); ctx.strokeStyle = css(c, 1); ctx.lineWidth = 2.6; ctx.strokeRect(x, base - ht, bw, ht);
+        const rows = Math.floor((ht - 12) / 20), cols = 2, ww = bw * .2, wx = (bw - cols * ww) / (cols + 1);
+        for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { if ((i * 7 + r * 3 + q * 5) % 5 === 0) continue; ctx.fillStyle = css(c, .55 + .4 * v); ctx.fillRect(x + wx + q * (ww + wx), base - 14 - r * 20 - 11, ww, 10); }
+      }
+      ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(-w * .4 - 6, base, w * .8 + 12, 2.5);
+    }
+    ctx.restore();
+  }
+  E.draw = function (ctx, w, h, scheme, still, style) {
     scheme = scheme || GR.state.eq; if (!scheme) return;
+    style = E.cleanStyle(style || GR.state.eqStyle);
     const A = GR.audio, live = !still && !!(A && (A.musicPlaying() || A.micOn)), now = performance.now(), dt = Math.min(.1, (now - last) / 1000 || .016); last = now;
     const Bl = GR.bloom, bp = (!still && Bl && Bl.active && Bl.total) ? Math.min(1, Bl.pos / Bl.total) : 1;   // during Bloom the panel builds up with the drawing
     const grow = (i) => { const x = Math.max(0, Math.min(1, (bp * 1.3 - i / N * .6) / .4)); return x * x * (3 - 2 * x); };
@@ -2822,6 +3093,8 @@ GR.LOOKS = [
       cur[i] += (t - cur[i]) * k; if (Math.abs(t - cur[i]) > .004) moving = true;
       if (cur[i] >= peak[i]) { peak[i] = cur[i]; pk[i] = .35; } else { pk[i] -= dt; if (pk[i] < 0) peak[i] = Math.max(cur[i], peak[i] - dt * .7); if (peak[i] > cur[i] + .004) moving = true; }
     }
+    phase += dt * (live ? 9 : 1.6);
+    if (style !== 'led') { drawStyle(ctx, w, h, scheme, still, style, grow, live); if (moving) GR.R.dirty(); return; }
     const pw = w * .8, ph = h * .44, x0 = -pw / 2, base = h * .3, pitch = pw / N, bw = pitch * .74, rowH = ph / ROWS, sh = rowH * .72;
     ctx.save();
     const mine = GR.state.color || '#3df5ff', P = !still && scheme !== 'mine' && GR.state.eqPal && GR.PALETTES[GR.state.eqPal];
@@ -3385,8 +3658,12 @@ GR.LOOKS = [
     b.onclick = () => { GR.eq.set(k || null); syncEq(); if (k && !(GR.audio.musicPlaying() || GR.audio.micOn)) GR.toast('Add music or turn on the mic and it comes alive', 3200); };
     eqBox.appendChild(b);
   });
-  GR.on('eq', syncEq); syncEq(); GR.on('layout', syncEq);
-  ui.syncEq = syncEq;
+  const eqStyleBox = $('eqStyleChips');
+  GR.eq.STYLES.forEach(([k, n]) => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.k = k; b.textContent = n; b.onclick = () => { GR.eq.setStyle(k); if (!st.eq) GR.eq.set('spectrum'); syncEq(); if (!(GR.audio.musicPlaying() || GR.audio.micOn)) GR.toast('Add music or turn on the mic and it comes alive', 3200); }; eqStyleBox.appendChild(b); });
+  const syncEqStyle = () => eqStyleBox.querySelectorAll('button').forEach(b => { const on = b.dataset.k === (st.eqStyle || 'led'); b.classList.toggle('on', on && !!st.eq); b.setAttribute('aria-pressed', String(b.classList.contains('on'))); });
+  GR.on('eq', syncEqStyle); GR.on('layout', syncEqStyle); ui.syncEqStyle = syncEqStyle;
+  GR.on('eq', syncEq); syncEq(); syncEqStyle(); GR.on('layout', syncEq);
+  ui.syncEq = () => { syncEq(); syncEqStyle(); };
   $('transTog').onclick = () => { st.transparent = !st.transparent; syncTrans(); };
   function syncTrans() { $('transTog').classList.toggle('on', st.transparent); $('transTog').setAttribute('aria-pressed', st.transparent); }
   /* tracing overlay: dock button + its own panel */
@@ -3567,7 +3844,7 @@ GR.LOOKS = [
     let armed = 0;
     open.onclick = () => {
       if (GR.unsaved && H.ops.length && !armed) { open.textContent = 'Replace?'; armed = setTimeout(() => { armed = 0; open.textContent = 'Open'; }, 2500); return; }
-      clearTimeout(armed); GR.store.apply(preset ? GR.store.presetRec(rec) : rec); GR.unsaved = false; gal.classList.remove('on'); GR.toast(preset ? 'Opened ' + rec.name + '. Pick a palette (lower left) to recolor it.' : 'Opened ' + rec.name, preset ? 3600 : 2200);
+      clearTimeout(armed); GR.store.apply(preset ? GR.store.presetRec(rec) : rec); GR.unsaved = false; gal.classList.remove('on'); GR.toast(preset ? 'Opened ' + rec.name + (rec.dance ? '. Play music and it dances.' : rec.eq ? '. Add music and it comes alive.' : '. Pick a palette (lower left) to recolor it.') : 'Opened ' + rec.name, preset ? 3600 : 2200);
     };
     act.appendChild(open);
     if (!preset) {
@@ -3577,19 +3854,33 @@ GR.LOOKS = [
     }
     return d;
   }
+  /* gallery tabs: your canvases, then one tab per kind of preset, so everything fits without scrolling */
+  let galTab = 'auto'; const thumbs = new Map();
+  function renderTabs() {
+    const tb = $('galTabs'); tb.innerHTML = '';
+    [['mine', 'My canvases']].concat(GR.store.CATS).forEach(([k, n]) => { const b = document.createElement('button'); b.textContent = n; b.classList.toggle('on', k === galTab); b.onclick = () => { galTab = k; renderTabs(); }; tb.appendChild(b); });
+    const pre = galTab !== 'mine'; $('galMine').hidden = pre; $('galPre').hidden = !pre;
+    if (pre) {
+      const box = $('galPresets'); box.innerHTML = '';
+      GR.store.PRESETS.filter(p => p.cat === galTab).forEach(p => { if (!thumbs.has(p.id)) thumbs.set(p.id, GR.store.presetThumb(p)); const c = card(p, true); c.querySelector('.th').style.backgroundImage = `url(${thumbs.get(p.id)})`; box.appendChild(c); });
+      $('galPreNote').textContent = galTab === 'dance' ? 'These move to your music. Play a song, or press Bloom with one loaded.' : galTab === 'music' ? 'Equalizers come alive when music or the mic is on. Tap BG to change the style.' : 'Tap Open, then pick a palette (lower left) to recolor it.';
+    }
+    if (ui.fitSheet) requestAnimationFrame(() => ui.fitSheet(gal));
+  }
   let galPage = 0;
   async function refreshGallery() {
     $('galNote').textContent = GR.store.persistent ? 'Canvases are stored on this device.' : 'Device storage isn\u2019t available here, so saves last only until you close the page.';
     const box = $('galUser'); box.innerHTML = '';
     const list = await GR.store.list();
     if (!list.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'Nothing saved yet. Name your canvas above and tap Save current.'; box.appendChild(p); }
-    const PER = 4, pages = Math.max(1, Math.ceil(list.length / PER)); galPage = Math.min(galPage, pages - 1);
+    const PER = 10, pages = Math.max(1, Math.ceil(list.length / PER)); galPage = Math.min(galPage, pages - 1);
     list.slice(galPage * PER, galPage * PER + PER).forEach(r => box.appendChild(card(r, false)));
     const pg = $('galPager'); pg.innerHTML = '';
     if (pages > 1) { const pv = document.createElement('button'), nx = document.createElement('button'), lb = document.createElement('span'); pv.textContent = '\u2039'; nx.textContent = '\u203a'; lb.textContent = (galPage + 1) + ' / ' + pages; pv.disabled = galPage === 0; nx.disabled = galPage >= pages - 1; pv.onclick = () => { galPage--; refreshGallery(); }; nx.onclick = () => { galPage++; refreshGallery(); }; pg.append(pv, lb, nx); }
     if (ui.fitSheet) requestAnimationFrame(() => ui.fitSheet(gal));
     GR.emit('gallery', list);
-    const pb = $('galPresets'); if (!pb.children.length) GR.store.PRESETS.forEach(p => { const rec = { id: p.id, name: p.name, thumb: GR.store.presetThumb(p), mode: p.mode, sym: p.sym, mirror: p.mirror, bg: p.bg, build: p.build }; pb.appendChild(card(p, true)); pb.lastChild.querySelector('.th').style.backgroundImage = `url(${rec.thumb})`; });
+    if (galTab === 'auto') galTab = list.length ? 'mine' : 'start';
+    renderTabs();
   }
   ui.refreshGallery = refreshGallery;
   $('btnGallery').onclick = () => { ui.closePops(); gal.classList.add('on'); refreshGallery(); };
@@ -4003,7 +4294,7 @@ GR.LOOKS = [
     return {
       id, name: String(r.name || 'Restored canvas').slice(0, 40), ts: Number(r.ts) || Date.now(),
       thumb: typeof r.thumb === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(r.thumb) ? r.thumb : '',
-      bg, frame: GR.frames ? GR.frames.clean(r.frame) : null, eq: GR.eq ? GR.eq.clean(r.eq) : null, eqPal: typeof r.eqPal === 'string' && GR.PALETTES[r.eqPal] ? r.eqPal : null, preset: r.preset && typeof r.preset.id === 'string' ? { id: r.preset.id.slice(0, 24), pal: typeof r.preset.pal === 'string' && GR.PALETTES[r.preset.pal] ? r.preset.pal : null } : null, transparent: !!r.transparent, aspect: typeof r.aspect === 'string' ? r.aspect.slice(0, 8) : 'full',
+      bg, frame: GR.frames ? GR.frames.clean(r.frame) : null, eq: GR.eq ? GR.eq.clean(r.eq) : null, eqStyle: GR.eq ? GR.eq.cleanStyle(r.eqStyle) : 'led', eqPal: typeof r.eqPal === 'string' && GR.PALETTES[r.eqPal] ? r.eqPal : null, preset: r.preset && typeof r.preset.id === 'string' ? { id: r.preset.id.slice(0, 24), pal: typeof r.preset.pal === 'string' && GR.PALETTES[r.preset.pal] ? r.preset.pal : null } : null, transparent: !!r.transparent, aspect: typeof r.aspect === 'string' ? r.aspect.slice(0, 8) : 'full',
       layers: typeof r.layers === 'string' ? r.layers : undefined, layer: Number.isFinite(r.layer) ? r.layer : 1,
       bloom: r.bloom && typeof r.bloom === 'object' ? { speed: Number(r.bloom.speed) || .25, segments: Number(r.bloom.segments) || 0 } : undefined,
       ops, extra: GR.store.cleanExtras(r.extra) || undefined,
