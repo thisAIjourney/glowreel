@@ -305,6 +305,8 @@ body.pro #exDemo,body.pro #btnUnlock{display:none}
 #galleryModal h3{margin:8px 0}
 
 details.more{margin-top:12px}details.more summary{cursor:pointer;font-weight:700;font-size:12.5px;color:var(--mute);padding:8px 0;list-style:none}details.more summary::-webkit-details-marker{display:none}details.more summary::before{content:"\25B8  "}details.more[open] summary::before{content:"\25BE  "}
+.btn.newdot{position:relative}
+.btn.newdot::after{content:'';position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:#ff3dd8;box-shadow:0 0 8px #ff3dd8}
 
 </style>
 </head>
@@ -319,6 +321,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;font-weight:700
     <select id="canvasAspectSelect" aria-label="Export framing">
       <option value="full">Full Screen</option>
       <option value="9:16">9:16 — TikTok / Reels / Shorts</option>
+      <option value="9:16g">9:16 + TikTok guide</option>
       <option value="1:1">1:1 — Instagram / Facebook</option>
       <option value="16:9">16:9 — YouTube / Desktop</option>
     </select>
@@ -500,6 +503,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;font-weight:700
   <div id="audioPop" class="pop" role="dialog" aria-label="Audio and motion" style="width:310px">
     <div class="seg tabs" id="audTabs"><button data-t="music" class="on">Music</button><button data-t="beat">Beat</button><button data-t="reel">Reel</button><button data-t="sound">Sound</button><button data-t="lyrics">Lyrics</button></div>
     <section data-p="music">
+      <button class="pill main makeReel" style="width:100%;margin-bottom:6px">&#10024; Make my reel</button><p class="note makeNote" style="margin:0 2px 10px"></p>
       <label class="bigfile">&#9835; Add your music<input type="file" id="mp3File"></label>
       <div class="hint" style="font-size:11px;opacity:.7;margin:2px 2px 8px">Photo Library, Take Photo or Choose File &mdash; a video&rsquo;s soundtrack works too.</div>
       <div class="trackrow"><button class="pill" id="mp3Play" disabled>Play</button><span class="trk" id="mp3Name">No song yet</span></div>
@@ -520,6 +524,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;font-weight:700
       <div class="row" style="margin-top:8px;justify-content:space-between"><span class="hexout" id="beatCount">No beats marked</span><button class="chip on" id="beatSnap" aria-pressed="true">Bloom snaps to beats</button></div>
     </section>
     <section data-p="reel" hidden>
+      <button class="pill main makeReel" style="width:100%;margin-bottom:6px">&#10024; Make my reel</button><p class="note makeNote" style="margin:0 2px 10px"></p>
       <h4>Song clip</h4>
       <p class="note" id="clipNote">Add your music first. Then tap the waveform to pick the part of the song Bloom should use.</p>
       <div id="clipBox" hidden>
@@ -620,13 +625,15 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;font-weight:700
         <p><b>Bloom</b> replays your art in order with a glowing leading edge. It starts at 0.25x. In Bloom, tap <b>Reel</b> to record it hands-free, with your song if you loaded one. In Audio, Reel tab, turn on <b>Repeat Bloom</b> and it replays again and again until your reel length (or the whole song) is filled.</p>
         <p><b>Audio</b>: load a song, turn on Beat glow so the art pulses with the bass, and set a Reel length so Bloom fits the song.</p>
         <p><b>Aspect</b> picks a framing: 9:16, 1:1 or 16:9. Drawing stays inside the frame, and exports match it.</p>
+        <p><b>9:16 + TikTok guide</b> shades the areas TikTok covers with its buttons and captions. It is only a guide on your screen and never appears in your video.</p>
+        <p><b>Make my reel</b> (Music tab) picks the best 12 seconds of your song, draws something if the canvas is empty, and records. <b>New</b> in the gallery has fresh drawings every week.</p>
         <p><b>Export</b> makes a PNG. Turn on Transparent export in BG for sticker-style PNGs.</p>
         <p><b>Gallery</b> keeps canvases on this device, and your latest work autosaves. <b>Back up all canvases</b> saves one .glowreel file you can keep in Files and restore later.</p>
         <p><b>Install</b>: on iPad, tap Safari&rsquo;s Share button, then Add to Home Screen. GlowReel then opens full screen and works without internet.</p>
         <p><b style="text-decoration:underline">Keys</b>: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button> · <button class="linkbtn" id="penCheck">Pen check</button></p>
         <button class="pill main" id="updBtn" style="width:100%;height:60px;font-size:24px;font-weight:800;margin:10px 0 4px">Check for update</button>
-        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-21 03:54 UTC</p>
+        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-21 04:42 UTC</p>
         </div>
     </div>
   </div></div>
@@ -1237,6 +1244,18 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
       ctx.fill('evenodd');
       ctx.strokeStyle = 'rgba(61,245,255,.75)'; ctx.lineWidth = 1.5; ctx.setLineDash([10, 7]); ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
       ctx.restore();
+      if (GR.safe && st.aspect === '9:16' && !st.focus) {   // TikTok safe-zone guide (screen only, never exported)
+        const x0 = -f.w / 2, y0 = -f.h / 2, W = f.w, Hh = f.h, top = Hh * .09, bot = Hh * .24, rw = W * .16, ry0 = y0 + Hh * .44, ry1 = y0 + Hh * .80, fs = Math.max(9, Math.min(13, W / 26));
+        ctx.save(); ctx.fillStyle = 'rgba(255,60,110,.20)';
+        ctx.fillRect(x0, y0, W, top); ctx.fillRect(x0, y0 + Hh - bot, W, bot); ctx.fillRect(x0 + W - rw, ry0, rw, ry1 - ry0);
+        ctx.strokeStyle = 'rgba(120,255,170,.85)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
+        ctx.strokeRect(x0 + W * .04, y0 + top, W * .92 - (ry0 < y0 + Hh ? 0 : 0), Hh - top - bot);
+        ctx.setLineDash([]); ctx.fillStyle = 'rgba(255,225,235,.92)'; ctx.font = '600 ' + fs + 'px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('TikTok top bar', x0 + W / 2, y0 + top - fs * .9);
+        ctx.fillText('Caption, name and sound', x0 + W / 2, y0 + Hh - bot + fs * 1.1);
+        ctx.save(); ctx.translate(x0 + W - rw / 2, (ry0 + ry1) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Like, comment, share', 0, 0); ctx.restore();
+        ctx.restore();
+      }
     }
     // shape editing handles
     if (GR.live && GR.live.drawHandles && !st.focus) GR.live.drawHandles(ctx);
@@ -2695,6 +2714,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   S.PRESETS.push(...NEW);
   const CAT = { 'p-lotus': 'start', 'p-aurora': 'start', 'p-spiral': 'start', 'p-waves': 'start', 'p-burst': 'start', 'p-atom': 'start', 'p-blank': 'start', 'p-eq': 'music', 'p-heart': 'season', 'p-snow': 'season', 'p-sun': 'scenes', 'p-city': 'scenes', 'p-galaxy': 'scenes' };
   S.CATS = [['start', 'Starters'], ['music', 'Music'], ['dance', 'Dance'], ['season', 'Seasonal'], ['signs', 'Signs'], ['scenes', 'Scenes'], ['animals', 'Animals'], ['things', 'Things']];
+  S.kit = { curve, poly, rnd, stroke, circ, ell, arc, rect, XF, neon, dot, starPts, heartPts, dance, sc, zig };   // lets new drawings be authored outside the app and delivered as a weekly drop
   S.PRESETS.forEach(p => { p.cat = p.cat || CAT[p.id] || 'start'; });
   S.PRESETS.sort((a, b) => S.CATS.findIndex(c => c[0] === a.cat) - S.CATS.findIndex(c => c[0] === b.cat) || (a.id === 'p-blank') - (b.id === 'p-blank'));
   S.presetRec = function (p) { return { id: p.id, name: p.name, bg: p.bg, eq: p.eq || null, eqStyle: p.eqStyle || 'led', preset: { id: p.id, pal: null }, transparent: false, ops: JSON.stringify(p.build().map(o => ({ ...o, oc: o.color, or: !!o.rainbow }))) }; };
@@ -3647,6 +3667,89 @@ GR.LOOKS = [
 </script>
 <script>
 'use strict';
+/* Make my reel: one tap from song to finished reel.
+   Picks the most energetic part of the song, draws something if the canvas is empty, frames for TikTok, and records. */
+(function () {
+  const GR = window.GR, $ = GR.$, A = GR.audio, B = GR.bloom, H = GR.hist || GR.H;
+  const M = GR.make = { pend: false, LEN: 12 };
+  const dur = () => A.musicDuration();
+
+  /* best window of `len` seconds: loudest on average, skipping the very start, snapped to a beat if beats are known */
+  M.bestWindow = function (pk, d, len) {
+    if (!pk || !d) return null;
+    if (d <= len + 2) return null;                       // short song: use all of it
+    const n = pk.length, w = Math.max(2, Math.round(len / d * n)), pre = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + pk[i] * pk[i];
+    let best = -1, bi = 0;
+    for (let i = 0; i + w <= n; i++) {
+      const t = i / n * d; let s = (pre[i + w] - pre[i]) / w;
+      if (t < 3) s *= 0.88;                              // intros are usually quiet or sparse
+      if ((d - (t + len)) < 1.5) s *= 0.95;              // avoid the fade-out tail
+      if (s > best) { best = s; bi = i; }
+    }
+    let a = bi / n * d;
+    const bt = (A.music && A.music.beats) || [];
+    if (bt.length) { let nb = null, nd = 0.75; for (const x of bt) { const dd = Math.abs(x - a); if (dd < nd) { nd = dd; nb = x; } } if (nb != null) a = nb; }
+    a = GR.clamp(a, 0, d - len);
+    return [a, a + len];
+  };
+
+  const emptyCanvas = () => { try { return !(GR.H || H).ops.length && !(GR.live && GR.live.shape); } catch (e) { return false; } };
+
+  M.starter = function () {
+    const S = GR.store, ok = ['dance', 'music', 'animals', 'things', 'scenes', 'season'];
+    const list = (S.PRESETS || []).filter(p => ok.includes(p.cat));
+    if (!list.length) return null;
+    const p = list[Math.floor(Math.random() * list.length)];
+    S.apply(S.presetRec(p)); GR.unsaved = false; return p;
+  };
+
+  /* get everything ready; returns false if the song is not readable yet */
+  M.prepare = function (quiet) {
+    const m = A.music, d = dur();
+    if (!m || !d) return false;
+    if (!m.peaks) { if (!quiet) GR.toast('Reading your song. Tap again in a moment.', 2200); return false; }
+    let made = null;
+    if (emptyCanvas()) made = M.starter();
+    if (GR.state.aspect === 'full' && GR.ui && GR.ui.setAspect) GR.ui.setAspect('9:16');
+    B.withMusic = true; const mt = $('bloomMusicTog'); if (mt) { mt.classList.add('on'); mt.setAttribute('aria-pressed', 'true'); }
+    if (!GR.clip.on) {
+      const w = M.bestWindow(m.peaks, d, M.LEN);
+      GR.clip.fit = true;
+      if (w) GR.clip.set(w[0], w[1]); else GR.clip.clear();
+    }
+    M.sync();
+    return { made };
+  };
+
+  M.go = function () {
+    if (GR.exp.recOn) return GR.exp.reel();
+    if (!A.music || !dur()) {   // no song yet: choose one, then get ready
+      M.pend = true; const f = $('mp3File'); if (f) f.click(); return;
+    }
+    A.ensure(); A.routeMusic(); try { if (A.ctx && A.ctx.state === 'suspended') A.ctx.resume(); } catch (e) {}
+    const r = M.prepare(false); if (!r) return;
+    GR.ui.closePops(); if (GR.clip.previewing()) GR.clip.stopPreview();
+    setTimeout(() => GR.exp.reel(), 120);
+  };
+
+  M.sync = function () {
+    const has = !!(A.music && dur());
+    document.querySelectorAll('.makeReel').forEach(b => { b.textContent = GR.exp.recOn ? '\u25a0 Stop reel' : '\u2728 Make my reel'; });
+    document.querySelectorAll('.makeNote').forEach(n => { n.textContent = has ? `Tap and I pick the best ${M.LEN} seconds of your song, draw something if your canvas is empty, and record your reel. You can still adjust the clip below.` : 'Pick a song and I\u2019ll do the rest: choose the best part, draw something if the canvas is empty, and record a reel.'; });
+  };
+
+  document.querySelectorAll('.makeReel').forEach(b => b.onclick = M.go);
+  GR.on('music', () => { M.sync(); if (M.pend && A.music && dur() && A.music.peaks) { M.pend = false; if (M.prepare(true)) GR.toast('Ready. Tap Make my reel to record.', 3200); } });
+  GR.on('rec', M.sync);
+  /* peaks arrive a moment after the song: check again */
+  setInterval(() => { if (M.pend && A.music && dur() && A.music.peaks) { M.pend = false; if (M.prepare(true)) { GR.toast('Ready. Tap Make my reel to record.', 3200); } } }, 400);
+  M.sync();
+})();
+
+</script>
+<script>
+'use strict';
 /* UI: icons, toolbars, popovers, wheels, gallery, help, focus mode. */
 (function () {
   const { $, state: st, R, H, clamp } = GR;
@@ -3728,7 +3831,11 @@ GR.LOOKS = [
   ui.dismissBar = () => { st.barHidden = true; syncBars(); };
   document.querySelectorAll('#toolGrp .tool').forEach(b => { if (b.dataset.tool !== 'brush') b.onclick = () => { ui.closePops(); ui.setTool(b.dataset.tool); }; });
 
-  $('canvasAspectSelect').onchange = (e) => { st.aspect = e.target.value; R.dirty(); };
+  try { GR.safe = localStorage.getItem('glowreel.safe') === '1'; } catch (e) { GR.safe = false; }
+  const aspVal = () => (st.aspect === '9:16' && GR.safe) ? '9:16g' : st.aspect;
+  $('canvasAspectSelect').value = aspVal();
+  $('canvasAspectSelect').onchange = (e) => { const v = e.target.value; GR.safe = v === '9:16g'; try { localStorage.setItem('glowreel.safe', GR.safe ? '1' : '0'); } catch (er) {} st.aspect = GR.safe ? '9:16' : v; R.dirty(); if (GR.safe) GR.toast('Red areas are covered by TikTok buttons and captions. Keep your art in the clear middle. The guide is not in your video.', 4200); };
+  ui.setAspect = (v) => { st.aspect = v; $('canvasAspectSelect').value = aspVal(); R.dirty(); };
 
   /* ---------- color ---------- */
   let colTarget = 'ink';
@@ -4217,7 +4324,7 @@ GR.LOOKS = [
     const d = document.createElement('div'); d.className = 'card';
     d.innerHTML = `<div class="th"></div><div class="meta"></div><div class="act"></div>`;
     d.querySelector('.th').style.backgroundImage = rec.thumb ? `url(${rec.thumb})` : '';
-    if (preset) { const b = document.createElement('b'); b.textContent = 'PRESET'; d.querySelector('.th').appendChild(b); }
+    if (preset) { const b = document.createElement('b'); b.textContent = rec.cat === 'new' ? 'NEW' : 'PRESET'; d.querySelector('.th').appendChild(b); }
     d.querySelector('.meta').textContent = rec.name;
     if (!preset) { const s = document.createElement('small'); s.textContent = new Date(rec.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); d.querySelector('.meta').appendChild(s); }
     const act = d.querySelector('.act'), open = document.createElement('button'); open.textContent = 'Open';
@@ -4238,12 +4345,12 @@ GR.LOOKS = [
   let galTab = 'auto'; const thumbs = new Map();
   function renderTabs() {
     const tb = $('galTabs'); tb.innerHTML = '';
-    [['mine', 'My canvases']].concat(GR.store.CATS).forEach(([k, n]) => { const b = document.createElement('button'); b.textContent = n; b.classList.toggle('on', k === galTab); b.onclick = () => { galTab = k; renderTabs(); }; tb.appendChild(b); });
+    [['mine', 'My canvases']].concat(GR.store.CATS).forEach(([k, n]) => { const b = document.createElement('button'); b.textContent = n + (k === 'new' && GR.drops && GR.drops.unseen() && galTab !== 'new' ? ' \u2022' : ''); b.classList.toggle('on', k === galTab); b.onclick = () => { galTab = k; if (k === 'new' && GR.drops) GR.drops.markSeen(); renderTabs(); }; tb.appendChild(b); });
     const pre = galTab !== 'mine'; $('galMine').hidden = pre; $('galPre').hidden = !pre;
     if (pre) {
       const box = $('galPresets'); box.innerHTML = '';
       GR.store.PRESETS.filter(p => p.cat === galTab).forEach(p => { if (!thumbs.has(p.id)) thumbs.set(p.id, GR.store.presetThumb(p)); const c = card(p, true); c.querySelector('.th').style.backgroundImage = `url(${thumbs.get(p.id)})`; box.appendChild(c); });
-      $('galPreNote').textContent = galTab === 'dance' ? 'These move to your music. Play a song, or press Bloom with one loaded.' : galTab === 'music' ? 'Equalizers come alive when music or the mic is on. Tap BG to change the style.' : 'Tap Open, then pick a palette (lower left) to recolor it.';
+      $('galPreNote').textContent = galTab === 'new' ? (GR.drops && GR.drops.title ? GR.drops.title + '. ' : '') + 'New drawings arrive every week. Tap Open, then pick a palette (lower left) to recolor.' : galTab === 'dance' ? 'These move to your music. Play a song, or press Bloom with one loaded.' : galTab === 'music' ? 'Equalizers come alive when music or the mic is on. Tap BG to change the style.' : 'Tap Open, then pick a palette (lower left) to recolor it.';
     }
     if (ui.fitSheet) requestAnimationFrame(() => ui.fitSheet(gal));
   }
@@ -4259,7 +4366,7 @@ GR.LOOKS = [
     if (pages > 1) { const pv = document.createElement('button'), nx = document.createElement('button'), lb = document.createElement('span'); pv.textContent = '\u2039'; nx.textContent = '\u203a'; lb.textContent = (galPage + 1) + ' / ' + pages; pv.disabled = galPage === 0; nx.disabled = galPage >= pages - 1; pv.onclick = () => { galPage--; refreshGallery(); }; nx.onclick = () => { galPage++; refreshGallery(); }; pg.append(pv, lb, nx); }
     if (ui.fitSheet) requestAnimationFrame(() => ui.fitSheet(gal));
     GR.emit('gallery', list);
-    if (galTab === 'auto') galTab = list.length ? 'mine' : 'start';
+    if (galTab === 'auto') galTab = (GR.drops && GR.drops.unseen()) ? 'new' : list.length ? 'mine' : 'start'; if (galTab === 'new' && GR.drops && gal.classList.contains('on')) GR.drops.markSeen();
     renderTabs();
   }
   ui.refreshGallery = refreshGallery;
@@ -4388,10 +4495,80 @@ GR.LOOKS = [
     if (ui.syncEq) ui.syncEq();
     if (ui.syncPresetOpt) ui.syncPresetOpt();
     ui.setColor(st.color, true); ui.setSize(st.size);
-    $('canvasAspectSelect').value = st.aspect; $('bgPrev').style.background = st.bg.color; $('bgHex').textContent = st.bg.color; bgWheel.set(st.bg.color); $('bgLight').value = Math.round(bgWheel.l);
+    $('canvasAspectSelect').value = aspVal(); $('bgPrev').style.background = st.bg.color; $('bgHex').textContent = st.bg.color; bgWheel.set(st.bg.color); $('bgLight').value = Math.round(bgWheel.l);
     markPresets(); markPatterns(); if (ui.paintFrameTiles) ui.paintFrameTiles(); syncTrans(); markPacks(); markShapes(); ui.syncShapeBar(); syncBloom(); renderLayers(); fillTextBar();
     $('btnUndo').disabled = !H.canUndo(); $('btnRedo').disabled = !H.canRedo(); layout();
   };
+})();
+
+</script>
+<script>
+'use strict';
+/* Weekly drops: new drawings arrive from drops.json without an app update.
+   The list is saved on the device, so it still shows offline. Only plain drawing data is accepted. */
+(function () {
+  const GR = window.GR, S = GR.store;
+  const D = GR.drops = { title: '', week: '', items: [] };
+  const URL_ = 'https://glowreel.app/drops.json', KEY = 'glowreel.drops.v1', SEEN = 'glowreel.drops.seen', TOAST = 'glowreel.drops.toast';
+  const num = (v, a, b) => typeof v === 'number' && isFinite(v) && v >= a && v <= b;
+  const hex = (c) => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
+  const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
+
+  function cleanOp(o) {
+    if (!o || o.t !== 's' || !Array.isArray(o.pts) || o.pts.length < 2 || o.pts.length > 4000) return null;
+    if (typeof o.tool !== 'string' || !/^[a-z]{2,14}$/.test(o.tool) || !num(o.size, .5, 80) || !hex(o.color)) return null;
+    const pts = [];
+    for (const q of o.pts) { if (!Array.isArray(q) || q.length < 4 || !num(q[0], -2000, 2000) || !num(q[1], -2000, 2000) || !num(q[2], 0, 10) || !num(q[3], 0, 20000)) return null; pts.push([q[0], q[1], q[2], q[3]]); }
+    const out = { t: 's', tool: o.tool, size: o.size, color: hex(o.color) ? o.color : '#ffffff', rainbow: !!o.rainbow, sym: num(o.sym, 1, 12) ? Math.round(o.sym) : 1, mirror: !!o.mirror, pts };
+    if (o.dn && typeof o.dn === 'object' && typeof o.dn.id === 'string' && /^[\w-]{1,24}$/.test(o.dn.id) && typeof o.dn.style === 'string' && /^[\w-]{1,16}$/.test(o.dn.style) && num(o.dn.amt, 0, 5) && num(o.dn.px, -2000, 2000) && num(o.dn.py, -2000, 2000)) out.dn = { id: o.dn.id, style: o.dn.style, amt: o.dn.amt, px: o.dn.px, py: o.dn.py };
+    return out;
+  }
+  function cleanItem(it) {
+    if (!it || typeof it !== 'object' || typeof it.id !== 'string' || !/^[a-z0-9-]{1,32}$/.test(it.id) || !Array.isArray(it.ops) || it.ops.length < 1 || it.ops.length > 2500) return null;
+    const ops = []; for (const o of it.ops) { const c = cleanOp(o); if (!c) return null; ops.push(c); }
+    const bg = it.bg && hex(it.bg.color) ? { color: it.bg.color, pattern: /^[a-z]{3,12}$/.test(it.bg.pattern || '') ? it.bg.pattern : 'solid' } : { color: '#05070c', pattern: 'solid' };
+    return { id: 'drop-' + it.id, name: String(it.name || 'New drawing').slice(0, 24), bg, ops, dance: !!it.dance };
+  }
+  function clean(data) {
+    if (!data || data.app !== 'glowreel-drops' || !Array.isArray(data.items)) return null;
+    const items = data.items.slice(0, 40).map(cleanItem).filter(Boolean);
+    if (!items.length) return null;
+    return { week: String(data.week || '').slice(0, 12), title: String(data.title || 'New this week').slice(0, 40), items };
+  }
+
+  function install(d) {
+    S.PRESETS = S.PRESETS.filter(p => p.cat !== 'new');
+    S.CATS = S.CATS.filter(c => c[0] !== 'new');
+    D.title = d.title; D.week = d.week; D.items = d.items;
+    const fresh = d.items.map(it => ({ id: it.id, name: it.name, cat: 'new', bg: it.bg, dance: it.dance, build: () => it.ops.map(o => ({ ...o, id: GR.uid(), h0: Math.random() * 360 })) }));
+    S.PRESETS.unshift(...fresh);
+    S.CATS.unshift(['new', 'New']);
+    badge();
+  }
+  D.unseen = () => !!D.week && ls(SEEN) !== D.week;
+  D.markSeen = () => { if (D.week) ls(SEEN, D.week); badge(); };
+  function badge() { const b = document.getElementById('btnGallery'); if (b) b.classList.toggle('newdot', D.unseen()); }
+
+  function apply(d, fromNet) {
+    install(d);
+    if (fromNet && D.unseen() && ls(TOAST) !== D.week) { ls(TOAST, D.week); GR.toast('New this week: ' + D.title + '. Open the gallery to see it.', 4200); }
+    const g = document.getElementById('galleryModal'); if (g && g.classList.contains('on') && GR.ui && GR.ui.refreshGallery) { try { GR.ui.refreshGallery(); } catch (e) {} }
+  }
+
+  D.load = async function () {
+    try { const c = ls(KEY); if (c) { const d = clean(JSON.parse(c)); if (d) apply(d, false); } } catch (e) {}
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 7000);
+      const r = await fetch(URL_ + '?t=' + Math.floor(Date.now() / 3600000), { cache: 'no-cache', signal: ctl.signal }); clearTimeout(t);
+      if (!r.ok) return;
+      const txt = await r.text(); if (txt.length > 3e6) return;
+      const d = clean(JSON.parse(txt)); if (!d) return;
+      const had = ls(KEY); ls(KEY, txt);
+      if (had !== txt || !D.items.length) apply(d, true);
+    } catch (e) {}
+  };
+  D.test = (d) => clean(d);
+  setTimeout(D.load, 1500);
 })();
 
 </script>
