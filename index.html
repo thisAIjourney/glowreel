@@ -626,7 +626,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;font-weight:700
         <p><b style="text-decoration:underline">Keys</b>: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button> · <button class="linkbtn" id="penCheck">Pen check</button></p>
         <button class="pill main" id="updBtn" style="width:100%;height:60px;font-size:24px;font-weight:800;margin:10px 0 4px">Check for update</button>
-        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-21 00:56 UTC</p>
+        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-21 01:01 UTC</p>
         </div>
     </div>
   </div></div>
@@ -2775,7 +2775,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     $('exportTitle').textContent = kind === 'video' ? 'Your reel' : 'Your art';
     $('exNote').textContent = (kind === 'video' ? 'Video' : 'PNG') + ' \u00b7 ' + (blob.size / 1048576).toFixed(1) + ' MB' + (kind === 'png' ? ' \u00b7 long-press the image to Save to Photos' : '');
     $('exDownload').textContent = kind === 'video' ? 'Download Video' : 'Download PNG';
-    if ($('exNote2')) $('exNote2').textContent = kind === 'video' ? (E.recPath === 'steady' && (!E.recAudioN || E.tapPeak < .002) ? 'The song was heard, but none of it reached the video file.' : E.recPeak > .003 ? 'Sound is included. The preview starts muted: tap the speaker on the video to hear it.' : 'No sound was picked up in this recording. (The preview is muted either way.)') + ' [' + (E.recPath || '') + (E.recPath === 'steady' ? ', ' + (E.recAudioN || 0) + ' sound chunks, level ' + (E.tapPeak || 0).toFixed(2) : '') + ']' : '';
+    if ($('exNote2')) $('exNote2').textContent = kind === 'video' ? (E.recPath === 'steady' && (!E.recAudioN || E.tapPeak < .002) ? 'The song was heard, but none of it reached the video file.' : E.recPeak > .003 ? 'Sound is included. The preview starts muted: tap the speaker on the video to hear it.' : 'No sound was picked up in this recording. (The preview is muted either way.)') + ' [' + (E.recPath || '') + (E.recPath === 'steady' ? ', ' + (E.recAudioN || 0) + ' sound chunks, level ' + (E.tapPeak || 0).toFixed(2) : '') + (E.recInfo || '') + ']' : '';
     $('exportModal').classList.add('on');
   }
   function closePreview() { if (cur) { URL.revokeObjectURL(cur.url); cur = null; } $('exportModal').classList.remove('on'); $('exportMediaWrap').innerHTML = ''; }
@@ -2907,6 +2907,19 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     E.recOn = false; rctx = null; GR.emit('rec');
     if (!blob || !blob.size) return GR.toast('Nothing was recorded');
     E.recAudioN = w.mux.a.length;
+    E.recInfo = '';
+    try {   // read the file back the way the browser will play it, and report what its sound track holds
+      const hex = (u) => u ? Array.from(u.subarray(0, 4)).map(x => x.toString(16).padStart(2, '0')).join('') : '-';
+      const a0 = w.mux.a[0] && w.mux.a[0].d, avg = w.mux.a.length ? Math.round(w.mux.a.reduce((t, c) => t + c.d.length, 0) / w.mux.a.length) : 0;
+      let dec = 'n/a';
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(), buf = await blob.arrayBuffer();
+        const ab = await new Promise((res, rej) => { const pr = ac.decodeAudioData(buf, res, rej); if (pr && pr.catch) pr.catch(rej); });
+        let pk = 0; const d0 = ab.getChannelData(0); for (let i = 0; i < d0.length; i += 8) { const v = Math.abs(d0[i]); if (v > pk) pk = v; }
+        dec = 'plays ' + ab.duration.toFixed(1) + 's, level ' + pk.toFixed(2); try { ac.close(); } catch (e) {}
+      } catch (e) { dec = 'cannot be read'; }
+      E.recInfo = ' | file sound: ' + dec + ' | asc ' + hex(w.mux.asc) + ' first ' + hex(a0) + ' avg ' + avg + 'B';
+    } catch (e) {}
     openPreview('video', blob, `GlowReel-${stamp()}.mp4`);
   }
 
