@@ -582,7 +582,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;font-weight:700
     </div>
     <p class="note" id="exNote" style="text-align:center"></p>
     <p class="note demoNote" id="exDemo" style="text-align:center">Demo export: includes a small GlowReel mark. <button class="linkbtn" id="exUnlock">Unlock to remove it</button></p>
-    <p class="note" id="exNote2" style="text-align:center;font-size:11px;opacity:.6"></p>
+    <p class="note" id="exNote2" style="text-align:center;font-size:13px;font-weight:600;line-height:1.35;margin:6px 8px 0"></p>
   </div></div>
 
   <div id="licModal" class="modal" role="dialog" aria-label="Unlock GlowReel"><div class="sheet" style="width:min(480px,100%)">
@@ -626,7 +626,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;font-weight:700
         <p><b style="text-decoration:underline">Keys</b>: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button> · <button class="linkbtn" id="penCheck">Pen check</button></p>
         <button class="pill main" id="updBtn" style="width:100%;height:60px;font-size:24px;font-weight:800;margin:10px 0 4px">Check for update</button>
-        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-20 22:47 UTC</p>
+        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-21 00:39 UTC</p>
         </div>
     </div>
   </div></div>
@@ -2775,7 +2775,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     $('exportTitle').textContent = kind === 'video' ? 'Your reel' : 'Your art';
     $('exNote').textContent = (kind === 'video' ? 'Video' : 'PNG') + ' \u00b7 ' + (blob.size / 1048576).toFixed(1) + ' MB' + (kind === 'png' ? ' \u00b7 long-press the image to Save to Photos' : '');
     $('exDownload').textContent = kind === 'video' ? 'Download Video' : 'Download PNG';
-    if ($('exNote2')) $('exNote2').textContent = '';
+    if ($('exNote2')) $('exNote2').textContent = kind === 'video' ? (E.recPeak > .003 ? 'Sound is included. The preview starts muted: tap the speaker on the video to hear it.' : 'No sound was picked up in this recording. (The preview is muted either way.)') + ' [' + (E.recPath || '') + ']' : '';
     $('exportModal').classList.add('on');
   }
   function closePreview() { if (cur) { URL.revokeObjectURL(cur.url); cur = null; } $('exportModal').classList.remove('on'); $('exportMediaWrap').innerHTML = ''; }
@@ -2888,14 +2888,19 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     openPreview('video', blob, `GlowReel-${stamp()}.mp4`);
   }
 
+  E.recPeak = 0; E.recPath = '';
+  function peakStart() { const A = GR.audio; E.recPeak = 0; if (!A.ctx || !A.master) return; try { if (!A.recAn) { A.recAn = A.ctx.createAnalyser(); A.recAn.fftSize = 1024; A.master.connect(A.recAn); A.recBuf = new Float32Array(A.recAn.fftSize); } } catch (e) {} }
+  function peakSample() { const A = GR.audio; if (!A.recAn) return; try { A.recAn.getFloatTimeDomainData(A.recBuf); let m = 0; for (let i = 0; i < A.recBuf.length; i++) { const v = Math.abs(A.recBuf[i]); if (v > m) m = v; } if (m > E.recPeak) E.recPeak = m; } catch (e) {} }
   E.startRec = function () {
+    peakStart();
     if (!E.recSupported()) return GR.toast('Video recording isn\u2019t supported in this browser');
     if (GR.live && GR.live.shape) GR.live.commit();
     const f = R.frameRect(), square = f && Math.abs(f.w - f.h) < 1;
     rd = frameDims(square ? 1080 : 1280); rd.fx = true;
     rc = document.createElement('canvas'); rc.width = rd.ew; rc.height = rd.eh; rctx = rc.getContext('2d');
     paintFrame(rctx, rd, false);
-    if (E.wcReady() && wcStart()) return;
+    if (E.wcReady() && wcStart()) { E.recPath = 'steady'; return; }
+    E.recPath = 'basic';
     if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) return GR.toast('Video recording isn\u2019t supported in this browser');
     E.recFrame();
     let stream;
@@ -2930,6 +2935,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   E.recSeconds = () => Math.floor((performance.now() - t0) / 1000);
   E.recFrame = function () {
     if (!rctx) return;
+    peakSample();
     if (wc) { wcTick(); return; }
     if (vtrack) { const n = performance.now(); if (n - lastRF < 30) return; lastRF = n; paintFrame(rctx, rd, false); try { vtrack.requestFrame(); } catch (e) {} }
     else paintFrame(rctx, rd, false);
