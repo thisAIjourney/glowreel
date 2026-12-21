@@ -626,7 +626,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;font-weight:700
         <p><b style="text-decoration:underline">Keys</b>: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button> · <button class="linkbtn" id="penCheck">Pen check</button></p>
         <button class="pill main" id="updBtn" style="width:100%;height:60px;font-size:24px;font-weight:800;margin:10px 0 4px">Check for update</button>
-        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-21 01:01 UTC</p>
+        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-21 03:36 UTC</p>
         </div>
     </div>
   </div></div>
@@ -2827,6 +2827,17 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
 
   /* Some browsers hand back AAC with ADTS headers and no codec description. Photos then plays the file silent, so make it plain AAC with our own description. */
   const SR = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+  /* Safari hands back the whole MPEG-4 'esds' descriptor (starts 03 80 80 80); the file needs only the small AudioSpecificConfig inside it */
+  function ascOf(desc) {
+    const u = desc instanceof Uint8Array ? desc : new Uint8Array(desc.buffer ? desc.buffer.slice(desc.byteOffset, desc.byteOffset + desc.byteLength) : desc);
+    if (u[0] !== 3) return u;
+    let p = 0; const len = () => { let n = 0, b; do { b = u[p++]; n = (n << 7) | (b & 127); } while ((b & 128) && p < u.length); return n; };
+    try {
+      p++; len(); p += 2; const fl = u[p++]; if (fl & 0x80) p += 2; if (fl & 0x40) p += 1 + u[p]; if (fl & 0x20) p += 2;
+      if (u[p++] !== 4) return u; len(); p += 13; if (u[p++] !== 5) return u; const n = len();
+      const out = u.slice(p, p + n); return out.length >= 2 ? out : u;
+    } catch (e) { return u; }
+  }
   function aacRaw(d, mux) {
     if (d.length > 7 && d[0] === 0xFF && (d[1] & 0xF0) === 0xF0) {
       const hl = (d[1] & 1) ? 7 : 9;
@@ -2849,7 +2860,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
         error: fail });
       venc.configure({ codec: 'avc1.42002a', width: rd.ew, height: rd.eh, bitrate: 8e6, framerate: FPS, avc: { format: 'avc' }, latencyMode: 'realtime' });
       aenc = new AudioEncoder({
-        output: (ch, meta) => { let d = new Uint8Array(ch.byteLength); ch.copyTo(d); if (meta && meta.decoderConfig && meta.decoderConfig.description) mux.setAudioConfig(meta.decoderConfig.description); d = aacRaw(d, mux); mux.addAudio(d); },
+        output: (ch, meta) => { let d = new Uint8Array(ch.byteLength); ch.copyTo(d); if (meta && meta.decoderConfig && meta.decoderConfig.description) mux.setAudioConfig(ascOf(meta.decoderConfig.description)); d = aacRaw(d, mux); mux.addAudio(d); },
         error: fail });
       try { aenc.configure({ codec: 'mp4a.40.2', sampleRate: wc.sr, numberOfChannels: 2, bitrate: 128000, aac: { format: 'aac' } }); } catch (e) { aenc.configure({ codec: 'mp4a.40.2', sampleRate: wc.sr, numberOfChannels: 2, bitrate: 128000 }); }
     } catch (e) { console.error(e); try { venc && venc.close(); } catch (e2) {} try { aenc && aenc.close(); } catch (e3) {} wc = null; return false; }
@@ -2923,7 +2934,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     openPreview('video', blob, `GlowReel-${stamp()}.mp4`);
   }
 
-  E.recPeak = 0; E.recPath = ''; E.recAudioN = 0;
+  E.ascOf = ascOf; E.recPeak = 0; E.recPath = ''; E.recAudioN = 0;
   function peakStart() { const A = GR.audio; E.recPeak = 0; if (!A.ctx || !A.master) return; try { if (!A.recAn) { A.recAn = A.ctx.createAnalyser(); A.recAn.fftSize = 1024; A.master.connect(A.recAn); A.recBuf = new Float32Array(A.recAn.fftSize); } } catch (e) {} }
   function peakSample() { const A = GR.audio; if (!A.recAn) return; try { A.recAn.getFloatTimeDomainData(A.recBuf); let m = 0; for (let i = 0; i < A.recBuf.length; i++) { const v = Math.abs(A.recBuf[i]); if (v > m) m = v; } if (m > E.recPeak) E.recPeak = m; } catch (e) {} }
   E.startRec = function () {
