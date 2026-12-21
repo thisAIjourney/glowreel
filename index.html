@@ -626,7 +626,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;font-weight:700
         <p><b style="text-decoration:underline">Keys</b>: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button> · <button class="linkbtn" id="penCheck">Pen check</button></p>
         <button class="pill main" id="updBtn" style="width:100%;height:60px;font-size:24px;font-weight:800;margin:10px 0 4px">Check for update</button>
-        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-21 00:46 UTC</p>
+        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-21 00:56 UTC</p>
         </div>
     </div>
   </div></div>
@@ -2775,7 +2775,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     $('exportTitle').textContent = kind === 'video' ? 'Your reel' : 'Your art';
     $('exNote').textContent = (kind === 'video' ? 'Video' : 'PNG') + ' \u00b7 ' + (blob.size / 1048576).toFixed(1) + ' MB' + (kind === 'png' ? ' \u00b7 long-press the image to Save to Photos' : '');
     $('exDownload').textContent = kind === 'video' ? 'Download Video' : 'Download PNG';
-    if ($('exNote2')) $('exNote2').textContent = kind === 'video' ? (E.recPath === 'steady' && !E.recAudioN ? 'The song was heard, but the video encoder wrote no sound into the file.' : E.recPeak > .003 ? 'Sound is included. The preview starts muted: tap the speaker on the video to hear it.' : 'No sound was picked up in this recording. (The preview is muted either way.)') + ' [' + (E.recPath || '') + (E.recPath === 'steady' ? ', ' + (E.recAudioN || 0) + ' sound chunks' : '') + ']' : '';
+    if ($('exNote2')) $('exNote2').textContent = kind === 'video' ? (E.recPath === 'steady' && (!E.recAudioN || E.tapPeak < .002) ? 'The song was heard, but none of it reached the video file.' : E.recPeak > .003 ? 'Sound is included. The preview starts muted: tap the speaker on the video to hear it.' : 'No sound was picked up in this recording. (The preview is muted either way.)') + ' [' + (E.recPath || '') + (E.recPath === 'steady' ? ', ' + (E.recAudioN || 0) + ' sound chunks, level ' + (E.tapPeak || 0).toFixed(2) : '') + ']' : '';
     $('exportModal').classList.add('on');
   }
   function closePreview() { if (cur) { URL.revokeObjectURL(cur.url); cur = null; } $('exportModal').classList.remove('on'); $('exportMediaWrap').innerHTML = ''; }
@@ -2855,14 +2855,23 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     } catch (e) { console.error(e); try { venc && venc.close(); } catch (e2) {} try { aenc && aenc.close(); } catch (e3) {} wc = null; return false; }
     wc.venc = venc; wc.aenc = aenc;
     E.recOn = true; t0 = performance.now(); timer = setInterval(() => GR.emit('rec'), 500); GR.emit('rec');
-    loadTap().then(() => {
+    E.tapPeak = 0;
+    const push = (o) => { if (!wc || !wc.live) return; for (let i = 0; i < o.length; i += 16) { const v = Math.abs(o[i]); if (v > E.tapPeak) E.tapPeak = v; } wc.buf.push(o); wc.bufN += o.length / 2; if (wc.bufN >= 2048) wcFlushAudio(); };
+    const go = () => {
       if (!wc || wc.failed || !E.recOn) return;
-      tapNode = new AudioWorkletNode(A.ctx, 'gr-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
-      tapMute = A.ctx.createGain(); tapMute.gain.value = 0; tapNode.connect(tapMute); tapMute.connect(A.ctx.destination);
-      tapNode.port.onmessage = (ev) => { if (!wc || !wc.live) return; wc.buf.push(ev.data); wc.bufN += ev.data.length / 2; if (wc.bufN >= 2048) wcFlushAudio(); };
+      tapMute = A.ctx.createGain(); tapMute.gain.value = 0; tapMute.connect(A.ctx.destination);
+      if (A.ctx.createScriptProcessor) {   // the older tap: works on every iPad, where the newer AudioWorklet tap can come back empty
+        tapNode = A.ctx.createScriptProcessor(2048, 2, 2);
+        tapNode.onaudioprocess = (e) => { const l = e.inputBuffer.getChannelData(0), r = e.inputBuffer.numberOfChannels > 1 ? e.inputBuffer.getChannelData(1) : l, o = new Float32Array(l.length * 2); o.set(l, 0); o.set(r, l.length); push(o); };
+      } else {
+        tapNode = new AudioWorkletNode(A.ctx, 'gr-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+        tapNode.port.onmessage = (ev) => push(ev.data);
+      }
+      tapNode.connect(tapMute);
       A.master.connect(tapNode);
       wc.live = true; t0 = performance.now();
-    }).catch((e) => { console.error(e); if (wc) { wc.failed = true; } GR.toast('Couldn\u2019t start recording'); E.stopRec(); });
+    };
+    if (A.ctx.createScriptProcessor) go(); else loadTap().then(go).catch((e) => { console.error(e); if (wc) { wc.failed = true; } GR.toast('Couldn\u2019t start recording'); E.stopRec(); });
     GR.toast('Recording. Draw or press Bloom, then tap Stop.', 2800);
     return true;
   }
@@ -2888,7 +2897,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   }
   async function wcStop() {
     const w = wc; wc = null; clearInterval(timer); E.reelAuto = false;
-    try { if (tapNode) { try { GR.audio.master.disconnect(tapNode); } catch (e) {} tapNode.disconnect(); tapNode.port.onmessage = null; tapNode = null; } if (tapMute) { tapMute.disconnect(); tapMute = null; } } catch (e) {}
+    try { if (tapNode) { try { GR.audio.master.disconnect(tapNode); } catch (e) {} tapNode.disconnect(); if (tapNode.port) tapNode.port.onmessage = null; else tapNode.onaudioprocess = null; tapNode = null; } if (tapMute) { tapMute.disconnect(); tapMute = null; } } catch (e) {}
     w.live = false; wc = w; wcFlushAudio(); wc = null;
     let blob = null;
     try {
