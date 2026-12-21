@@ -626,7 +626,7 @@ details.more{margin-top:12px}details.more summary{cursor:pointer;font-weight:700
         <p><b style="text-decoration:underline">Keys</b>: Ctrl/Cmd+Z undo, Shift+Ctrl/Cmd+Z redo, F focus, [ ] brush size.</p>
         <p class="note"><button class="linkbtn" id="tourBtn">Show the quick tour</button> · <button class="linkbtn" id="penCheck">Pen check</button></p>
         <button class="pill main" id="updBtn" style="width:100%;height:60px;font-size:24px;font-weight:800;margin:10px 0 4px">Check for update</button>
-        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-21 00:39 UTC</p>
+        <p class="note" id="verNote" style="text-align:center">GlowReel build 2026-12-21 00:46 UTC</p>
         </div>
     </div>
   </div></div>
@@ -2775,7 +2775,7 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     $('exportTitle').textContent = kind === 'video' ? 'Your reel' : 'Your art';
     $('exNote').textContent = (kind === 'video' ? 'Video' : 'PNG') + ' \u00b7 ' + (blob.size / 1048576).toFixed(1) + ' MB' + (kind === 'png' ? ' \u00b7 long-press the image to Save to Photos' : '');
     $('exDownload').textContent = kind === 'video' ? 'Download Video' : 'Download PNG';
-    if ($('exNote2')) $('exNote2').textContent = kind === 'video' ? (E.recPeak > .003 ? 'Sound is included. The preview starts muted: tap the speaker on the video to hear it.' : 'No sound was picked up in this recording. (The preview is muted either way.)') + ' [' + (E.recPath || '') + ']' : '';
+    if ($('exNote2')) $('exNote2').textContent = kind === 'video' ? (E.recPath === 'steady' && !E.recAudioN ? 'The song was heard, but the video encoder wrote no sound into the file.' : E.recPeak > .003 ? 'Sound is included. The preview starts muted: tap the speaker on the video to hear it.' : 'No sound was picked up in this recording. (The preview is muted either way.)') + ' [' + (E.recPath || '') + (E.recPath === 'steady' ? ', ' + (E.recAudioN || 0) + ' sound chunks' : '') + ']' : '';
     $('exportModal').classList.add('on');
   }
   function closePreview() { if (cur) { URL.revokeObjectURL(cur.url); cur = null; } $('exportModal').classList.remove('on'); $('exportMediaWrap').innerHTML = ''; }
@@ -2825,10 +2825,22 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
   E.prewarm = () => { if (GR.audio.ctx && !tapP && E.wcReady()) loadTap().catch(() => {}); };
   document.addEventListener('pointerdown', E.prewarm, true);
 
+  /* Some browsers hand back AAC with ADTS headers and no codec description. Photos then plays the file silent, so make it plain AAC with our own description. */
+  const SR = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+  function aacRaw(d, mux) {
+    if (d.length > 7 && d[0] === 0xFF && (d[1] & 0xF0) === 0xF0) {
+      const hl = (d[1] & 1) ? 7 : 9;
+      if (!mux.ascFromTag) { mux.ascFromTag = true; const prof = ((d[2] >> 6) & 3) + 1, sri = (d[2] >> 2) & 15, chn = ((d[2] & 1) << 2) | (d[3] >> 6); mux.setAudioConfig(new Uint8Array([(prof << 3) | (sri >> 1), ((sri & 1) << 7) | (chn << 3)])); }
+      return d.subarray(hl);
+    }
+    return d;
+  }
+  function defaultAsc(mux, sr) { if (mux.asc) return; let i = SR.indexOf(sr); if (i < 0) i = 3; mux.setAudioConfig(new Uint8Array([(2 << 3) | (i >> 1), ((i & 1) << 7) | (2 << 3)])); }
   function wcStart() {
     const A = GR.audio; if (!A.ctx) return false;
     let venc, aenc;
     const mux = new GR.Mp4({ width: rd.ew, height: rd.eh, fps: FPS, sampleRate: A.ctx.sampleRate, channels: 2 });
+    defaultAsc(mux, A.ctx.sampleRate);
     wc = { mux, venc: null, aenc: null, n: 0, live: false, buf: [], bufN: 0, aSamples: 0, failed: false, sr: A.ctx.sampleRate };
     const fail = (e) => { if (wc && !wc.failed) { wc.failed = true; console.error(e); GR.toast('Recording stopped: the video encoder had a problem'); E.stopRec(); } };
     try {
@@ -2837,9 +2849,9 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
         error: fail });
       venc.configure({ codec: 'avc1.42002a', width: rd.ew, height: rd.eh, bitrate: 8e6, framerate: FPS, avc: { format: 'avc' }, latencyMode: 'realtime' });
       aenc = new AudioEncoder({
-        output: (ch, meta) => { const d = new Uint8Array(ch.byteLength); ch.copyTo(d); if (meta && meta.decoderConfig && meta.decoderConfig.description) mux.setAudioConfig(meta.decoderConfig.description); mux.addAudio(d); },
+        output: (ch, meta) => { let d = new Uint8Array(ch.byteLength); ch.copyTo(d); if (meta && meta.decoderConfig && meta.decoderConfig.description) mux.setAudioConfig(meta.decoderConfig.description); d = aacRaw(d, mux); mux.addAudio(d); },
         error: fail });
-      aenc.configure({ codec: 'mp4a.40.2', sampleRate: wc.sr, numberOfChannels: 2, bitrate: 128000 });
+      try { aenc.configure({ codec: 'mp4a.40.2', sampleRate: wc.sr, numberOfChannels: 2, bitrate: 128000, aac: { format: 'aac' } }); } catch (e) { aenc.configure({ codec: 'mp4a.40.2', sampleRate: wc.sr, numberOfChannels: 2, bitrate: 128000 }); }
     } catch (e) { console.error(e); try { venc && venc.close(); } catch (e2) {} try { aenc && aenc.close(); } catch (e3) {} wc = null; return false; }
     wc.venc = venc; wc.aenc = aenc;
     E.recOn = true; t0 = performance.now(); timer = setInterval(() => GR.emit('rec'), 500); GR.emit('rec');
@@ -2885,14 +2897,15 @@ GR.rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return se
     } catch (e) { console.error(e); }
     E.recOn = false; rctx = null; GR.emit('rec');
     if (!blob || !blob.size) return GR.toast('Nothing was recorded');
+    E.recAudioN = w.mux.a.length;
     openPreview('video', blob, `GlowReel-${stamp()}.mp4`);
   }
 
-  E.recPeak = 0; E.recPath = '';
+  E.recPeak = 0; E.recPath = ''; E.recAudioN = 0;
   function peakStart() { const A = GR.audio; E.recPeak = 0; if (!A.ctx || !A.master) return; try { if (!A.recAn) { A.recAn = A.ctx.createAnalyser(); A.recAn.fftSize = 1024; A.master.connect(A.recAn); A.recBuf = new Float32Array(A.recAn.fftSize); } } catch (e) {} }
   function peakSample() { const A = GR.audio; if (!A.recAn) return; try { A.recAn.getFloatTimeDomainData(A.recBuf); let m = 0; for (let i = 0; i < A.recBuf.length; i++) { const v = Math.abs(A.recBuf[i]); if (v > m) m = v; } if (m > E.recPeak) E.recPeak = m; } catch (e) {} }
   E.startRec = function () {
-    peakStart();
+    peakStart(); E.recAudioN = 0;
     if (!E.recSupported()) return GR.toast('Video recording isn\u2019t supported in this browser');
     if (GR.live && GR.live.shape) GR.live.commit();
     const f = R.frameRect(), square = f && Math.abs(f.w - f.h) < 1;
