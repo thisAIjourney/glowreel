@@ -36,7 +36,7 @@ jobs:
           for i in $(seq 1 60); do [ -f "$DATA/Documents/selftest.json" ] && break; sleep 3; done
           sleep 3; xcrun simctl io "$ID" screenshot out/screen.png
           cp "$DATA/Documents/selftest.json" out/
-          echo "RESULT $(cat out/selftest.json)"
+          echo "::notice title=selftest::$(cat out/selftest.json)"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: results, path: out }
