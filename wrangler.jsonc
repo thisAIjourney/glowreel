@@ -1,0 +1,12 @@
+{
+  // Cloudflare hosting settings for GlowReel (static files only)
+  "name": "glowreel",
+  "compatibility_date": "2026-12-31",
+  "workers_dev": true,
+  "assets": {
+    "directory": ".",
+    // Serve index.html without a redirect, so GlowReel's offline copy keeps working
+    "html_handling": "none",
+    "not_found_handling": "single-page-application"
+  }
+}
