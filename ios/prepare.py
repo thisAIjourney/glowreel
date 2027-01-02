@@ -44,6 +44,10 @@ sub(r'<button class="linkbtn" id="penCheck">Pen check</button></p>', '<button cl
 sub(r"<b>New</b> in the gallery has fresh drawings every week\.", "<b>New</b> in the gallery has new drawings from time to time.")
 sub(r"GR\.toast\('New this week: ' \+", "GR.toast('New drawings: ' +")
 
+sub(r"New drawings arrive every week\.", "New drawings arrive from time to time.")
+sub(r"data\.title \|\| 'New this week'", "data.title || 'New drawings'")
+assert "every week" not in s
+
 # export buttons
 sub(r">Share / Save to Photos<", ">Save to Photos<")
 sub(r'id="exDownload">Download<', 'id="exDownload">Share<')
