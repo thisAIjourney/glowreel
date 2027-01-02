@@ -40,6 +40,10 @@ sub(r"Demo export: includes", "Includes")
 # Apple requires the privacy policy to be reachable inside the app
 sub(r'<button class="linkbtn" id="penCheck">Pen check</button></p>', '<button class="linkbtn" id="penCheck">Pen check</button> \u00b7 <a class="linkbtn" href="https://glowreel.app/privacy.html">Privacy policy</a> \u00b7 <a class="linkbtn" href="https://glowreel.app/support.html">Support</a></p>')
 
+# no promise of a weekly schedule in the app
+sub(r"<b>New</b> in the gallery has fresh drawings every week\.", "<b>New</b> in the gallery has new drawings from time to time.")
+sub(r"GR\.toast\('New this week: ' \+", "GR.toast('New drawings: ' +")
+
 # export buttons
 sub(r">Share / Save to Photos<", ">Save to Photos<")
 sub(r'id="exDownload">Download<', 'id="exDownload">Share<')
