@@ -1,0 +1,30 @@
+# Builds the signed iPad app and sends it to TestFlight. Started by hand in Codemagic.
+workflows:
+  glowreel-testflight:
+    name: GlowReel to TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    integrations:
+      app_store_connect: Codemagic
+    environment:
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.thisaijourney.glowreel
+    scripts:
+      - name: Prepare the project
+        script: |
+          set -e
+          which xcodegen || brew install xcodegen
+          python3 ios/prepare.py
+          sed -i '' "s/CURRENT_PROJECT_VERSION: \"1\"/CURRENT_PROJECT_VERSION: \"$PROJECT_BUILD_NUMBER\"/" ios/project.yml
+          cd ios && xcodegen generate
+      - name: Set up signing
+        script: xcode-project use-profiles --project "ios/*.xcodeproj"
+      - name: Build the signed app
+        script: xcode-project build-ipa --project ios/GlowReel.xcodeproj --scheme GlowReel
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration

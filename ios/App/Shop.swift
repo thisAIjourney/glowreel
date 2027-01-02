@@ -4,7 +4,7 @@ import WebKit
 /// The one-time unlock, sold through Apple's in-app purchase.
 @MainActor
 final class Shop: NSObject, WKScriptMessageHandlerWithReply {
-    static let productID = "app.glowreel.unlock"
+    static let productID = "com.thisaijourney.glowreel.unlock"
     var onChange: ((Bool) -> Void)?
     private var updates: Task<Void, Never>?
 
